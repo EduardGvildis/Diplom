@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="{{ lang }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ name }} — {{ t.photos_title }} — {{ t.app_name }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="icon" href="/static/img/face_icon.png">
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <style>body { background: #f3f5f9; }</style>
+  </head>
+  <body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+      <div class="container-fluid">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="/?lang={{ lang }}">
+          <img src="/static/img/face_icon.png" alt="" style="height:24px;width:24px;">
+          {{ t.app_name }}
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarMain">
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
+              <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
+              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
+              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
+              <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/analytics?lang={{ lang }}">
+              <i class="bi bi-bar-chart-fill"></i> {{ t.nav_analytics }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
+              <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+          </ul>
+          <div class="d-flex align-items-center gap-2">
+            <a class="btn btn-sm btn-outline-light" href="?lang=en">EN</a>
+            <a class="btn btn-sm btn-outline-light" href="?lang=uk">UK</a>
+            <a class="btn btn-sm btn-outline-warning" href="/logout">
+              <i class="bi bi-box-arrow-right"></i> {{ t.logout }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container py-4">
+
+      <!-- Header -->
+      <div class="d-flex align-items-center gap-3 mb-4">
+        <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary bg-opacity-10"
+             style="width:52px;height:52px;flex-shrink:0;">
+          <i class="bi bi-person-fill text-primary" style="font-size:1.6rem;"></i>
+        </div>
+        <div class="flex-grow-1">
+          <h2 class="h4 mb-0">{{ name }}</h2>
+          <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+            <small class="text-muted">{{ photos | length }} {{ t.photos_count_unit }}</small>
+            {% if source == 'cloud' %}
+              <span class="badge bg-primary rounded-pill" style="font-size:.7rem;">
+                <i class="bi bi-cloud-fill me-1"></i>Cloudinary
+              </span>
+            {% else %}
+              <span class="badge bg-secondary rounded-pill" style="font-size:.7rem;">
+                <i class="bi bi-hdd-fill me-1"></i>{{ t.cloud_local }}
+              </span>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if source != 'cloud' %}
+        <!-- Sync button — visible when photos are local or missing -->
+        <button class="btn btn-sm btn-outline-primary" id="syncBtn" onclick="syncToCloud()">
+          <i class="bi bi-cloud-arrow-up me-1"></i>{{ t.sync_to_cloud }}
+        </button>
+        {% endif %}
+      </div>
+
+      <!-- Sync result banner -->
+      <div id="syncResult" class="mb-3" style="display:none;"></div>
+
+      {% if photos %}
+        <div class="row g-3">
+          {% for photo in photos %}
+            <div class="col-6 col-md-4 col-lg-3">
+              <div class="card border-0 shadow-sm overflow-hidden h-100">
+                <div style="position:relative;">
+                  <img src="{{ photo.url }}"
+                       alt="{{ photo.fn }}"
+                       class="card-img-top"
+                       style="height:200px;object-fit:cover;"
+                       onerror="this.src='/static/img/face_icon.png'">
+                  <form method="post" action="/person/{{ name }}/delete_photo?lang={{ lang }}"
+                        style="position:absolute;top:6px;right:6px;"
+                        onsubmit="return confirm('{{ t.confirm_delete_photo }}')">
+                    <input type="hidden" name="public_id" value="{{ photo.public_id if photo.public_id else '' }}">
+                    <input type="hidden" name="filename" value="{{ photo.fn }}">
+                    <button type="submit" class="btn btn-danger btn-sm rounded-circle p-1"
+                            style="width:28px;height:28px;line-height:1;opacity:.85;">
+                      <i class="bi bi-trash3-fill" style="font-size:.65rem;"></i>
+                    </button>
+                  </form>
+                </div>
+                <div class="card-body p-2 text-center">
+                  <small class="text-muted text-truncate d-block" style="max-width:100%;">{{ photo.fn }}</small>
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center py-5">
+            <i class="bi bi-image fs-1 d-block mb-2 text-muted opacity-40"></i>
+            <p class="text-muted mb-3">{{ t.photos_empty }}</p>
+            <a href="/upload_photos?lang={{ lang }}" class="btn btn-primary btn-sm">
+              <i class="bi bi-cloud-upload me-1"></i>{{ t.nav_upload }}
+            </a>
+          </div>
+        </div>
+      {% endif %}
+
+      <div class="mt-4">
+        <a href="/?lang={{ lang }}" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-left me-1"></i>{{ t.back }}
+        </a>
+      </div>
+
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      const PERSON_NAME = {{ name | tojson }};
+
+      function syncToCloud() {
+        const btn = document.getElementById('syncBtn');
+        const res = document.getElementById('syncResult');
+        if (!btn) return;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>{{ t.sync_uploading }}';
+
+        fetch(`/person/${encodeURIComponent(PERSON_NAME)}/sync_cloud`, { method: 'POST' })
+          .then(r => r.json())
+          .then(d => {
+            if (d.ok) {
+              res.innerHTML = `<div class="alert alert-success d-flex align-items-center gap-2">
+                <i class="bi bi-check-circle-fill"></i>
+                <span>{{ t.sync_done }}: <strong>${d.uploaded}</strong> {{ t.sync_files_uploaded }}. {{ t.sync_reload }}</span>
+                <button class="btn btn-sm btn-success ms-auto" onclick="location.reload()">
+                  <i class="bi bi-arrow-clockwise me-1"></i>{{ t.sync_reload_btn }}
+                </button>
+              </div>`;
+            } else {
+              res.innerHTML = `<div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>${d.error}</div>`;
+              btn.disabled = false;
+              btn.innerHTML = '<i class="bi bi-cloud-arrow-up me-1"></i>{{ t.sync_to_cloud }}';
+            }
+            res.style.display = '';
+          })
+          .catch(e => {
+            res.innerHTML = `<div class="alert alert-danger">${e}</div>`;
+            res.style.display = '';
+            btn.disabled = false;
+          });
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="{{ lang }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t.nav_enroll }} — {{ t.app_name }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="icon" href="/static/img/face_icon.png">
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <style>body { background: #f3f5f9; }</style>
+  </head>
+  <body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+      <div class="container-fluid">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="/?lang={{ lang }}">
+          <img src="/static/img/face_icon.png" alt="" style="height:24px;width:24px;">
+          {{ t.app_name }}
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarMain">
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item"><a class="nav-link active" href="/enroll?lang={{ lang }}">
+              <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
+              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
+              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
+              <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/analytics?lang={{ lang }}">
+              <i class="bi bi-bar-chart-fill"></i> {{ t.nav_analytics }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
+              <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+          </ul>
+          <div class="d-flex align-items-center gap-2 mt-2 mt-lg-0">
+            <a class="btn btn-sm btn-outline-light" href="?lang=en">EN</a>
+            <a class="btn btn-sm btn-outline-light" href="?lang=uk">UK</a>
+            <a class="btn btn-sm btn-outline-warning" href="/logout">
+              <i class="bi bi-box-arrow-right"></i> {{ t.logout }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container py-4">
+      <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-5">
+
+          <div class="d-flex align-items-center gap-3 mb-4">
+            <div class="d-inline-flex align-items-center justify-content-center rounded-circle"
+                 style="width:52px;height:52px;background:rgba(75,108,183,.12);flex-shrink:0;">
+              <i class="bi bi-person-bounding-box text-primary" style="font-size:1.5rem;"></i>
+            </div>
+            <div>
+              <h2 class="h4 fw-bold mb-0">{{ t.nav_enroll }}</h2>
+              <p class="text-muted small mb-0">{{ t.enroll_hint }}</p>
+            </div>
+          </div>
+
+          {% if error %}
+            <div class="alert alert-danger d-flex align-items-center gap-2 rounded-3 shadow-sm mb-3" role="alert">
+              <i class="bi bi-exclamation-triangle-fill flex-shrink-0"></i>
+              <div>{{ error }}</div>
+            </div>
+          {% endif %}
+          {% if duplicate_warning %}
+            <div class="alert alert-warning d-flex align-items-center gap-2 rounded-3 shadow-sm mb-3" role="alert">
+              <i class="bi bi-exclamation-circle-fill flex-shrink-0"></i>
+              <div>{{ duplicate_warning }}</div>
+            </div>
+          {% endif %}
+
+          <div class="card border-0 shadow-sm" style="border-radius:16px;">
+            <div class="card-body p-4">
+              <form method="post" novalidate>
+                <div class="mb-4">
+                  <label class="form-label fw-semibold" for="nameInput">
+                    <i class="bi bi-person me-1 text-primary"></i>{{ t.label_name }}
+                  </label>
+                  <input id="nameInput"
+                         class="form-control form-control-lg {% if error %}is-invalid{% endif %}"
+                         name="name"
+                         value="{{ form_name or '' }}"
+                         placeholder="{{ t.name_placeholder }}"
+                         autofocus required>
+                  {% if error %}
+                    <div class="invalid-feedback">{{ error }}</div>
+                  {% endif %}
+                </div>
+                <div class="d-grid gap-2">
+                  <button class="btn btn-primary btn-lg" type="submit">
+                    <i class="bi bi-camera-video me-2"></i>{{ t.start_enrollment }}
+                  </button>
+                  <a class="btn btn-outline-secondary" href="/?lang={{ lang }}">
+                    <i class="bi bi-arrow-left me-1"></i>{{ t.back }}
+                  </a>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <div class="card border-0 mt-3" style="background:#f0f4ff;border-radius:12px;">
+            <div class="card-body py-3 px-4">
+              <p class="small fw-semibold mb-2 text-primary">
+                <i class="bi bi-info-circle me-1"></i>{{ t.add_tips_title }}
+              </p>
+              <ul class="small text-muted mb-0 ps-3">
+                <li>{{ t.enroll_tip_light }}</li>
+                <li>{{ t.enroll_tip_look }}</li>
+                <li>{{ t.enroll_tip_count }}</li>
+              </ul>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  </body>
+</html>

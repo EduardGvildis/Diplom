@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="{{ lang }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t.nav_add_user }} — {{ t.app_name }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="icon" href="/static/img/face_icon.png">
+    <link rel="stylesheet" href="/static/css/styles.css">
+  </head>
+  <body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+      <div class="container-fluid">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="/?lang={{ lang }}">
+          <img src="/static/img/face_icon.png" alt="" style="height:24px;width:24px;">
+          {{ t.app_name }}
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarMain">
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
+              <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link active" href="/add_user?lang={{ lang }}">
+              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
+              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
+              <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/analytics?lang={{ lang }}">
+              <i class="bi bi-bar-chart-fill"></i> {{ t.nav_analytics }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
+              <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+          </ul>
+          <div class="d-flex align-items-center gap-2">
+            <a class="btn btn-sm btn-outline-light" href="?lang=en">EN</a>
+            <a class="btn btn-sm btn-outline-light" href="?lang=uk">UK</a>
+            <a class="btn btn-sm btn-outline-warning" href="/logout">
+              <i class="bi bi-box-arrow-right"></i> {{ t.logout }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container py-5">
+      <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-5">
+
+          <!-- Page header -->
+          <div class="text-center mb-4">
+            <div class="feature-icon bg-success bg-gradient text-white rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width:64px;height:64px;font-size:1.8rem;">
+              <i class="bi bi-camera-fill"></i>
+            </div>
+            <h2 class="fw-bold">{{ t.nav_add_user }}</h2>
+            <p class="text-muted">{{ t.add_user_hint }}</p>
+          </div>
+
+          <!-- Alerts -->
+          {% if error %}
+            <div class="alert alert-danger d-flex align-items-center gap-2" role="alert">
+              <i class="bi bi-exclamation-triangle-fill flex-shrink-0"></i>
+              <div>{{ error }}</div>
+            </div>
+          {% endif %}
+          {% if duplicate_warning %}
+            <div class="alert alert-warning d-flex align-items-center gap-2" role="alert">
+              <i class="bi bi-exclamation-circle-fill flex-shrink-0"></i>
+              <div>{{ duplicate_warning }}</div>
+            </div>
+          {% endif %}
+
+          <!-- Form card -->
+          <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+              <form method="post" novalidate>
+
+                <!-- Name -->
+                <div class="mb-4">
+                  <label class="form-label fw-semibold" for="nameInput">
+                    <i class="bi bi-person me-1 text-success"></i>{{ t.label_name }}
+                  </label>
+                  <input id="nameInput"
+                         class="form-control form-control-lg {% if error %}is-invalid{% endif %}"
+                         name="name"
+                         value="{{ form_name or '' }}"
+                         placeholder="{{ t.name_placeholder }}"
+                         autofocus
+                         required>
+                  {% if error %}
+                    <div class="invalid-feedback">{{ error }}</div>
+                  {% endif %}
+                </div>
+
+                <!-- Count with stepper -->
+                <div class="mb-4">
+                  <label class="form-label fw-semibold" for="countInput">
+                    <i class="bi bi-images me-1 text-success"></i>{{ t.label_count }}
+                  </label>
+                  <div class="input-group">
+                    <button class="btn btn-outline-secondary" type="button" onclick="stepCount(-1)">
+                      <i class="bi bi-dash"></i>
+                    </button>
+                    <input id="countInput"
+                           class="form-control text-center fw-bold"
+                           name="count"
+                           value="5"
+                           min="1" max="100"
+                           style="max-width:80px;">
+                    <button class="btn btn-outline-secondary" type="button" onclick="stepCount(1)">
+                      <i class="bi bi-plus"></i>
+                    </button>
+                    <span class="input-group-text text-muted">{{ t.add_photo_unit }}</span>
+                  </div>
+                  <div class="form-text">{{ t.add_count_hint }}</div>
+                </div>
+
+                <!-- Rebuild toggle -->
+                <div class="mb-4">
+                  <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox"
+                           name="rebuild" id="rebuildId" role="switch">
+                    <label class="form-check-label fw-semibold" for="rebuildId">
+                      <i class="bi bi-arrow-repeat me-1 text-success"></i>{{ t.label_rebuild }}
+                    </label>
+                  </div>
+                  <div class="form-text">{{ t.add_rebuild_hint }}</div>
+                </div>
+
+                <div class="d-grid gap-2">
+                  <button class="btn btn-success btn-lg" type="submit">
+                    <i class="bi bi-camera me-2"></i>{{ t.start_capture }}
+                  </button>
+                  <a class="btn btn-outline-secondary" href="/?lang={{ lang }}">
+                    <i class="bi bi-arrow-left me-1"></i>{{ t.back }}
+                  </a>
+                </div>
+
+              </form>
+            </div>
+          </div>
+
+          <!-- Tips -->
+          <div class="card border-0 bg-light mt-3">
+            <div class="card-body py-3 px-4">
+              <p class="small text-muted mb-1"><i class="bi bi-info-circle me-1"></i><strong>{{ t.add_tips_title }}</strong></p>
+              <ul class="small text-muted mb-0 ps-3">
+                <li>{{ t.add_tip_space }}</li>
+                <li>{{ t.add_tip_angles }}</li>
+                <li>{{ t.add_tip_quit }}</li>
+              </ul>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      function stepCount(delta) {
+        const inp = document.getElementById('countInput');
+        let v = parseInt(inp.value) || 5;
+        v = Math.min(100, Math.max(1, v + delta));
+        inp.value = v;
+      }
+    </script>
+  </body>
+</html>

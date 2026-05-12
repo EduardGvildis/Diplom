@@ -1,0 +1,316 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t.upload_title }} — {{ t.app_name }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="icon" href="/static/img/face_icon.png">
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <style>
+      body { background: #f3f5f9; }
+      .upload-card {
+        border: none;
+        border-radius: 16px;
+        box-shadow: 0 2px 12px rgba(0,0,0,.08);
+      }
+      .drop-zone {
+        border: 2px dashed #93b4ff;
+        border-radius: 12px;
+        padding: 2rem 1.5rem;
+        text-align: center;
+        cursor: pointer;
+        transition: background .2s, border-color .2s;
+        background: #f8f9ff;
+      }
+      .drop-zone:hover, .drop-zone.drag-over {
+        background: #e8edff;
+        border-color: #4b6cb7;
+      }
+      .drop-zone .drop-icon {
+        font-size: 2.2rem;
+        color: #4b6cb7;
+        display: block;
+        margin-bottom: .5rem;
+      }
+      .file-list {
+        margin-top: .75rem;
+        display: flex;
+        flex-direction: column;
+        gap: .35rem;
+      }
+      .file-chip {
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        background: #fff;
+        border: 1px solid #dee2e6;
+        border-radius: 8px;
+        padding: .35rem .75rem;
+        font-size: .82rem;
+        color: #495057;
+      }
+      .file-chip i { color: #4b6cb7; flex-shrink: 0; }
+      .section-label {
+        font-size: .7rem;
+        font-weight: 700;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        color: #6c757d;
+        margin-bottom: .5rem;
+      }
+    </style>
+  </head>
+  <body>
+
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+      <div class="container-fluid">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="/?lang={{ lang }}">
+          <img src="/static/img/face_icon.png" alt="" style="height:24px;width:24px;">
+          {{ t.app_name }}
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarMain">
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
+              <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
+              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link active" href="/upload_photos?lang={{ lang }}">
+              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
+              <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/analytics?lang={{ lang }}">
+              <i class="bi bi-bar-chart-fill"></i> {{ t.nav_analytics }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
+              <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+          </ul>
+          <div class="d-flex align-items-center gap-2">
+            <a class="btn btn-sm btn-outline-light" href="?lang=en">EN</a>
+            <a class="btn btn-sm btn-outline-light" href="?lang=uk">UK</a>
+            <a class="btn btn-sm btn-outline-warning" href="/logout">
+              <i class="bi bi-box-arrow-right"></i> {{ t.logout }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container py-4">
+      <div class="row justify-content-center">
+        <div class="col-md-7 col-lg-6">
+
+          <!-- Page header -->
+          <div class="d-flex align-items-center gap-3 mb-4">
+            <div class="d-inline-flex align-items-center justify-content-center rounded-circle"
+                 style="width:52px;height:52px;background:rgba(75,108,183,.12);flex-shrink:0;">
+              <i class="bi bi-cloud-upload-fill text-primary" style="font-size:1.5rem;"></i>
+            </div>
+            <div>
+              <h2 class="h4 fw-bold mb-0">{{ t.upload_title }}</h2>
+              <p class="text-muted small mb-0">{{ t.upload_hint }}</p>
+            </div>
+          </div>
+
+          <!-- Success -->
+          {% if success %}
+            <div class="alert alert-success d-flex align-items-center gap-2 mb-4 rounded-3 shadow-sm" role="alert">
+              <i class="bi bi-check-circle-fill flex-shrink-0 fs-5"></i>
+              <div>
+                {{ success }}
+                {% if rebuild %}
+                  <br><small class="text-muted">{{ t.step_rebuild }}</small>
+                {% endif %}
+              </div>
+            </div>
+            <div class="d-grid gap-2 mb-4">
+              <a class="btn btn-primary" href="/upload_photos?lang={{ lang }}">
+                <i class="bi bi-cloud-upload me-1"></i>{{ t.upload_btn }}
+              </a>
+              <a class="btn btn-outline-secondary" href="/?lang={{ lang }}">
+                <i class="bi bi-house me-1"></i>{{ t.go_home }}
+              </a>
+            </div>
+          {% endif %}
+
+          <!-- Error -->
+          {% if error %}
+            <div class="alert alert-danger d-flex align-items-center gap-2 mb-3 rounded-3 shadow-sm" role="alert">
+              <i class="bi bi-exclamation-triangle-fill flex-shrink-0"></i>
+              <div>{{ error }}</div>
+            </div>
+          {% endif %}
+
+          <!-- Form -->
+          {% if not success %}
+          <div class="upload-card card">
+            <div class="card-body p-4">
+              <form method="post" enctype="multipart/form-data" novalidate id="uploadForm">
+
+                <!-- Person name -->
+                <div class="mb-4">
+                  <div class="section-label">
+                    <i class="bi bi-person me-1"></i>{{ t.upload_label_name }}
+                  </div>
+                  <input id="nameInput"
+                         class="form-control {% if error %}is-invalid{% endif %}"
+                         name="name"
+                         value="{{ form_name or '' }}"
+                         placeholder="{{ t.name_placeholder }}"
+                         list="namesList"
+                         autofocus required autocomplete="off">
+                  {% if existing_names %}
+                  <datalist id="namesList">
+                    {% for n in existing_names %}
+                      <option value="{{ n }}">
+                    {% endfor %}
+                  </datalist>
+                  {% if existing_names|length > 0 %}
+                  <div class="form-text">
+                    <i class="bi bi-person-check me-1 text-success"></i>{{ t.upload_existing_hint }}:
+                    {% for n in existing_names[:5] %}
+                      <button type="button" class="btn btn-link btn-sm p-0 text-primary lh-1"
+                              style="font-size:.8rem;text-decoration:none;"
+                              onclick="document.getElementById('nameInput').value='{{ n }}'">{{ n }}</button>{% if not loop.last %}, {% endif %}
+                    {% endfor %}
+                    {% if existing_names|length > 5 %}
+                      <span class="text-muted"> +{{ existing_names|length - 5 }}</span>
+                    {% endif %}
+                  </div>
+                  {% endif %}
+                  {% endif %}
+                </div>
+
+                <!-- File drop zone -->
+                <div class="mb-4">
+                  <div class="section-label">
+                    <i class="bi bi-images me-1"></i>{{ t.upload_label_files }}
+                  </div>
+                  <div id="dropZone" class="drop-zone"
+                       onclick="document.getElementById('photoInput').click()"
+                       ondragover="onDragOver(event)"
+                       ondragleave="onDragLeave(event)"
+                       ondrop="handleDrop(event)">
+                    <i class="bi bi-cloud-arrow-up drop-icon"></i>
+                    <div id="dropLabel" class="text-muted" style="font-size:.9rem;">
+                      {{ t.upload_drop_hint }}
+                      <span class="text-primary fw-semibold">{{ t.upload_drop_choose }}</span>
+                    </div>
+                    <div class="text-muted small mt-1">JPEG · PNG · ZIP</div>
+                  </div>
+                  <input type="file" id="photoInput" name="photos" multiple
+                         accept=".jpg,.jpeg,.png,.zip"
+                         class="d-none"
+                         onchange="updateFileList(this.files)">
+                  <div id="fileList" class="file-list" style="display:none;"></div>
+                </div>
+
+                <!-- Rebuild toggle -->
+                <div class="mb-4 p-3 rounded-3" style="background:#f8f9ff;border:1px solid #e0e6ff;">
+                  <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox"
+                           name="rebuild" id="rebuildId" role="switch">
+                    <label class="form-check-label fw-semibold" for="rebuildId">
+                      <i class="bi bi-arrow-repeat me-1 text-primary"></i>{{ t.upload_rebuild }}
+                    </label>
+                  </div>
+                </div>
+
+                <div class="d-grid gap-2">
+                  <button type="submit" class="btn btn-primary btn-lg" id="submitBtn">
+                    <i class="bi bi-cloud-upload me-2"></i>{{ t.upload_btn }}
+                  </button>
+                  <a class="btn btn-outline-secondary" href="/?lang={{ lang }}">
+                    <i class="bi bi-arrow-left me-1"></i>{{ t.back }}
+                  </a>
+                </div>
+
+              </form>
+            </div>
+          </div>
+          {% endif %}
+
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      const FILES_SELECTED = "{{ t.upload_files_selected }}";
+
+      function iconForFile(name) {
+        const ext = name.split('.').pop().toLowerCase();
+        if (ext === 'zip') return 'bi-file-zip';
+        return 'bi-image';
+      }
+
+      function updateFileList(files) {
+        const zone = document.getElementById('dropZone');
+        const label = document.getElementById('dropLabel');
+        const list = document.getElementById('fileList');
+
+        if (!files || files.length === 0) {
+          label.style.display = '';
+          list.style.display = 'none';
+          list.innerHTML = '';
+          zone.style.borderColor = '';
+          return;
+        }
+
+        const count = files.length;
+        label.style.display = 'none';
+        zone.style.borderColor = '#4b6cb7';
+        zone.style.background = '#eef2ff';
+
+        const maxShow = 6;
+        let html = '';
+        for (let i = 0; i < Math.min(count, maxShow); i++) {
+          const f = files[i];
+          const size = f.size > 1048576
+            ? (f.size / 1048576).toFixed(1) + ' MB'
+            : Math.round(f.size / 1024) + ' KB';
+          html += `<div class="file-chip"><i class="bi ${iconForFile(f.name)}"></i><span class="text-truncate flex-grow-1">${f.name}</span><span class="text-muted flex-shrink-0">${size}</span></div>`;
+        }
+        if (count > maxShow) {
+          html += `<div class="file-chip text-muted"><i class="bi bi-three-dots"></i><span>+${count - maxShow} ${FILES_SELECTED}</span></div>`;
+        }
+
+        list.innerHTML = html;
+        list.style.display = '';
+      }
+
+      function onDragOver(e) {
+        e.preventDefault();
+        document.getElementById('dropZone').classList.add('drag-over');
+      }
+
+      function onDragLeave(e) {
+        document.getElementById('dropZone').classList.remove('drag-over');
+      }
+
+      function handleDrop(e) {
+        e.preventDefault();
+        const zone = document.getElementById('dropZone');
+        zone.classList.remove('drag-over');
+        const input = document.getElementById('photoInput');
+        input.files = e.dataTransfer.files;
+        updateFileList(e.dataTransfer.files);
+      }
+
+      document.getElementById('uploadForm').addEventListener('submit', function() {
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>{{ t.upload_btn }}…';
+      });
+    </script>
+  </body>
+</html>

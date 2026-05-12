@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t.nav_analytics }} — {{ t.app_name }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="icon" href="/static/img/face_icon.png">
+    <link rel="stylesheet" href="/static/css/styles.css">
+  </head>
+  <body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+      <div class="container-fluid">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="/?lang={{ lang }}">
+          <img src="/static/img/face_icon.png" alt="" style="height:24px;width:24px;">
+          {{ t.app_name }}
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarMain">
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
+              <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
+              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
+              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
+              <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link active" href="/analytics?lang={{ lang }}">
+              <i class="bi bi-bar-chart-fill"></i> {{ t.nav_analytics }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
+              <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+          </ul>
+          <div class="d-flex align-items-center gap-2">
+            <a class="btn btn-sm btn-outline-light" href="?lang=en">EN</a>
+            <a class="btn btn-sm btn-outline-light" href="?lang=uk">UK</a>
+            <a class="btn btn-sm btn-outline-warning" href="/logout">
+              <i class="bi bi-box-arrow-right"></i> {{ t.logout }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container py-4">
+
+      <!-- Summary cards -->
+      <div class="row g-3 mb-4" id="summaryRow">
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm text-center py-3">
+            <div class="card-body p-2">
+              <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-primary bg-opacity-10 mb-2"
+                   style="width:48px;height:48px;">
+                <i class="bi bi-activity text-primary fs-5"></i>
+              </div>
+              <div class="fs-3 fw-bold" id="statTotal">—</div>
+              <div class="text-muted small">{{ t.stat_total }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm text-center py-3">
+            <div class="card-body p-2">
+              <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-success bg-opacity-10 mb-2"
+                   style="width:48px;height:48px;">
+                <i class="bi bi-people-fill text-success fs-5"></i>
+              </div>
+              <div class="fs-3 fw-bold" id="statPersons">—</div>
+              <div class="text-muted small">{{ t.stat_persons }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm text-center py-3">
+            <div class="card-body p-2">
+              <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-warning bg-opacity-10 mb-2"
+                   style="width:48px;height:48px;">
+                <i class="bi bi-calendar-event text-warning fs-5"></i>
+              </div>
+              <div class="fs-5 fw-bold text-truncate px-2" id="statBusiest">—</div>
+              <div class="text-muted small">{{ t.stat_busiest }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card border-0 shadow-sm text-center py-3">
+            <div class="card-body p-2">
+              <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-info bg-opacity-10 mb-2"
+                   style="width:48px;height:48px;">
+                <i class="bi bi-person-fill-check text-info fs-5"></i>
+              </div>
+              <div class="fs-5 fw-bold text-truncate px-2" id="statFrequent">—</div>
+              <div class="text-muted small">{{ t.stat_frequent }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts row -->
+      <div class="row g-3 mb-3">
+
+        <!-- Events per day — line chart -->
+        <div class="col-lg-8">
+          <div class="card border-0 shadow-sm">
+            <div class="card-body">
+              <h6 class="fw-semibold text-muted text-uppercase small mb-3">
+                <i class="bi bi-graph-up me-1 text-primary"></i>
+                {{ t.chart_per_day }}
+              </h6>
+              <canvas id="chartPerDay" height="110"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Event types — doughnut -->
+        <div class="col-lg-4">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-body d-flex flex-column">
+              <h6 class="fw-semibold text-muted text-uppercase small mb-3">
+                <i class="bi bi-pie-chart-fill me-1 text-success"></i>
+                {{ t.chart_event_types }}
+              </h6>
+              <div class="flex-grow-1 d-flex align-items-center justify-content-center">
+                <canvas id="chartTypes" style="max-height:220px;"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Per person — bar chart -->
+      <div class="row g-3 mb-3">
+        <div class="col-12">
+          <div class="card border-0 shadow-sm">
+            <div class="card-body">
+              <h6 class="fw-semibold text-muted text-uppercase small mb-3">
+                <i class="bi bi-bar-chart-fill me-1 text-info"></i>
+                {{ t.chart_per_person }}
+              </h6>
+              <div id="noData" class="text-center text-muted py-5" style="display:none!important;">
+                <i class="bi bi-journal-x fs-1 d-block mb-2 opacity-50"></i>
+                {{ t.no_log_data }}
+              </div>
+              <canvas id="chartPerPerson" height="90"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Peak hours + avg duration -->
+      <div class="row g-3">
+
+        <!-- Peak hours heatmap (bar) -->
+        <div class="col-lg-7">
+          <div class="card border-0 shadow-sm">
+            <div class="card-body">
+              <h6 class="fw-semibold text-muted text-uppercase small mb-3">
+                <i class="bi bi-clock-history me-1 text-warning"></i>
+                {{ t.chart_peak_hours }}
+              </h6>
+              <canvas id="chartHours" height="120"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Average duration table -->
+        <div class="col-lg-5">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+              <h6 class="fw-semibold text-muted text-uppercase small mb-3">
+                <i class="bi bi-stopwatch me-1 text-secondary"></i>
+                {{ t.chart_avg_duration }}
+              </h6>
+              <div id="avgDurTable" class="text-muted small">—</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+    <script>
+      window._i18n = {
+        avg_dur_empty:    "{{ t.avg_dur_empty }}",
+        avg_dur_col_name: "{{ t.avg_dur_col_name }}",
+        avg_dur_col_visit:"{{ t.avg_dur_col_visit }}",
+      };
+    </script>
+    <script>
+      const PALETTE = [
+        '#4b6cb7','#48b97b','#f5a623','#e05263','#8e6abf',
+        '#3ec9d6','#f78c40','#95c93d','#d65c9b','#5a9fd4',
+      ];
+
+      function color(i) { return PALETTE[i % PALETTE.length]; }
+      function colorAlpha(i, a) {
+        const hex = PALETTE[i % PALETTE.length];
+        const r = parseInt(hex.slice(1,3),16);
+        const g = parseInt(hex.slice(3,5),16);
+        const b = parseInt(hex.slice(5,7),16);
+        return `rgba(${r},${g},${b},${a})`;
+      }
+
+      Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+      Chart.defaults.color = '#6c757d';
+
+      fetch('/analytics/data')
+        .then(r => r.json())
+        .then(d => {
+          // Summary cards
+          document.getElementById('statTotal').textContent    = d.total ?? '—';
+          document.getElementById('statPersons').textContent  = d.unique_persons ?? '—';
+          document.getElementById('statBusiest').textContent  = d.busiest_day ?? '—';
+          document.getElementById('statFrequent').textContent = d.most_frequent ?? '—';
+
+          const noData = !d.total;
+          if (noData) {
+            document.getElementById('noData').style.removeProperty('display');
+            document.getElementById('chartPerPerson').style.display = 'none';
+          }
+
+          // Line chart — per day
+          const dayLabels = Object.keys(d.per_day);
+          const dayVals   = Object.values(d.per_day);
+          new Chart(document.getElementById('chartPerDay'), {
+            type: 'line',
+            data: {
+              labels: dayLabels,
+              datasets: [{
+                label: 'Events',
+                data: dayVals,
+                borderColor: '#4b6cb7',
+                backgroundColor: 'rgba(75,108,183,0.12)',
+                borderWidth: 2,
+                pointRadius: 3,
+                fill: true,
+                tension: 0.35,
+              }]
+            },
+            options: {
+              responsive: true,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } },
+                y: { beginAtZero: true, ticks: { precision: 0 } },
+              }
+            }
+          });
+
+          // Doughnut — event types
+          const typeLabels = Object.keys(d.event_types);
+          const typeVals   = Object.values(d.event_types);
+          new Chart(document.getElementById('chartTypes'), {
+            type: 'doughnut',
+            data: {
+              labels: typeLabels,
+              datasets: [{
+                data: typeVals,
+                backgroundColor: typeLabels.map((_, i) => colorAlpha(i, 0.85)),
+                borderColor: typeLabels.map((_, i) => color(i)),
+                borderWidth: 1.5,
+              }]
+            },
+            options: {
+              responsive: true,
+              plugins: {
+                legend: { position: 'bottom', labels: { boxWidth: 12 } },
+              },
+              cutout: '62%',
+            }
+          });
+
+          // Bar chart — per person
+          const personLabels = Object.keys(d.per_person);
+          const personVals   = Object.values(d.per_person);
+          new Chart(document.getElementById('chartPerPerson'), {
+            type: 'bar',
+            data: {
+              labels: personLabels,
+              datasets: [{
+                label: 'Events',
+                data: personVals,
+                backgroundColor: personLabels.map((_, i) => colorAlpha(i, 0.75)),
+                borderColor: personLabels.map((_, i) => color(i)),
+                borderWidth: 1.5,
+                borderRadius: 6,
+              }]
+            },
+            options: {
+              responsive: true,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { grid: { display: false } },
+                y: { beginAtZero: true, ticks: { precision: 0 } },
+              }
+            }
+          });
+
+          // Bar chart — peak hours
+          const hourLabels = Object.keys(d.per_hour).map(h => h.padStart(2,'0') + ':00');
+          const hourVals   = Object.values(d.per_hour);
+          const maxHour    = Math.max(...hourVals) || 1;
+          new Chart(document.getElementById('chartHours'), {
+            type: 'bar',
+            data: {
+              labels: hourLabels,
+              datasets: [{
+                label: 'Events',
+                data: hourVals,
+                backgroundColor: hourVals.map(v => {
+                  const ratio = v / maxHour;
+                  return `rgba(245,166,35,${0.2 + ratio * 0.75})`;
+                }),
+                borderColor: 'rgba(245,166,35,0.9)',
+                borderWidth: 1,
+                borderRadius: 4,
+              }]
+            },
+            options: {
+              responsive: true,
+              plugins: { legend: { display: false } },
+              scales: {
+                x: { grid: { display: false }, ticks: { maxTicksLimit: 12, font: { size: 10 } } },
+                y: { beginAtZero: true, ticks: { precision: 0 } },
+              }
+            }
+          });
+
+          // Average duration table
+          const avgEl   = document.getElementById('avgDurTable');
+          const avgData = d.avg_duration || {};
+          const avgNames = Object.keys(avgData);
+          const I18N = window._i18n || {};
+          if (avgNames.length === 0) {
+            avgEl.innerHTML = `<span class="text-muted">${I18N.avg_dur_empty}</span>`;
+          } else {
+            const rows = avgNames.map(n => {
+              const sec = avgData[n];
+              const min = Math.floor(sec / 60);
+              const s   = sec % 60;
+              const dur = min > 0 ? `${min}m ${s}s` : `${s}s`;
+              return `<tr><td class="fw-semibold">${n}</td><td class="text-end">${dur}</td></tr>`;
+            }).join('');
+            avgEl.innerHTML = `<table class="table table-sm table-hover mb-0"><thead class="table-light"><tr><th>${I18N.avg_dur_col_name}</th><th class="text-end">${I18N.avg_dur_col_visit}</th></tr></thead><tbody>${rows}</tbody></table>`;
+          }
+        })
+        .catch(() => {});
+    </script>
+  </body>
+</html>

@@ -1,0 +1,201 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t.nav_logs }} — {{ t.app_name }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="icon" href="/static/img/face_icon.png">
+    <link rel="stylesheet" href="/static/css/styles.css">
+  </head>
+  <body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+      <div class="container-fluid">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="/?lang={{ lang }}">
+          <img src="/static/img/face_icon.png" alt="" style="height:24px;width:24px;">
+          {{ t.app_name }}
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarMain">
+          <ul class="navbar-nav me-auto">
+            <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
+              <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
+              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
+              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link active" href="/logs?lang={{ lang }}">
+              <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/analytics?lang={{ lang }}">
+              <i class="bi bi-bar-chart-fill"></i> {{ t.nav_analytics }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
+              <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+          </ul>
+          <div class="d-flex align-items-center gap-2">
+            <a class="btn btn-sm btn-outline-light" href="?lang=en">EN</a>
+            <a class="btn btn-sm btn-outline-light" href="?lang=uk">UK</a>
+            <a class="btn btn-sm btn-outline-warning" href="/logout">
+              <i class="bi bi-box-arrow-right"></i> {{ t.logout }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container py-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="h3 mb-0">
+          <i class="bi bi-journal-text me-2 text-secondary"></i>{{ t.nav_logs }}
+          <small class="text-muted fs-6 ms-2">{{ total }} {{ t.log_records }}</small>
+        </h1>
+        <div class="d-flex align-items-center gap-2">
+          <a class="btn btn-sm btn-outline-secondary"
+             href="/logs/export?format=csv&lang={{ lang }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}">
+            <i class="bi bi-filetype-csv me-1"></i>CSV
+          </a>
+          <a class="btn btn-sm btn-outline-secondary"
+             href="/logs/export?format=txt&lang={{ lang }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}">
+            <i class="bi bi-file-text me-1"></i>TXT
+          </a>
+        </div>
+      </div>
+
+      <!-- Search & filter toolbar -->
+      <form method="get" action="/logs" class="row g-2 mb-3" id="filterForm">
+        <input type="hidden" name="lang" value="{{ lang }}">
+        <div class="col-md-3">
+          <input id="searchInput" class="form-control" name="q"
+                 placeholder="🔍 {{ t.log_search }}" value="{{ request.args.get('q', '') }}"
+                 oninput="filterLogs()">
+        </div>
+        <div class="col-md-2">
+          <select id="nameFilter" class="form-select" name="name" onchange="filterLogs()">
+            <option value="">{{ t.log_all_persons }}</option>
+            {% for n in names %}
+              <option value="{{ n }}" {% if request.args.get('name') == n %}selected{% endif %}>{{ n }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <input type="date" name="date_from" class="form-control"
+                 value="{{ date_from }}" placeholder="{{ t.log_date_from }}"
+                 onchange="document.getElementById('filterForm').submit()">
+        </div>
+        <div class="col-md-2">
+          <input type="date" name="date_to" class="form-control"
+                 value="{{ date_to }}" placeholder="{{ t.log_date_to }}"
+                 onchange="document.getElementById('filterForm').submit()">
+        </div>
+        <div class="col-md-2">
+          <a href="/logs?lang={{ lang }}" class="btn btn-outline-secondary w-100">✕ Clear</a>
+        </div>
+      </form>
+
+      <!-- Log table -->
+      <div class="card">
+        <div class="card-body p-0">
+          {% if lines %}
+            <table class="table table-sm table-hover mb-0" id="logTable">
+              <thead class="table-dark">
+                <tr>
+                  <th style="width:180px">{{ t.log_col_time }}</th>
+                  <th>{{ t.log_col_name }}</th>
+                  <th>{{ t.log_col_event }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for line in lines %}
+                  {% set parts = line.split(' - ', 2) %}
+                  {% set is_alert = '⚠' in (parts[1] if parts|length > 1 else '') %}
+                  <tr class="log-row {% if is_alert %}table-danger{% endif %}">
+                    <td class="text-monospace small log-time">{{ parts[0] if parts|length > 0 else '' }}</td>
+                    <td class="log-name">
+                      {% if is_alert %}
+                        <i class="bi bi-exclamation-triangle-fill text-danger me-1"></i>
+                      {% endif %}
+                      {{ parts[1] if parts|length > 1 else '' }}
+                    </td>
+                    <td class="log-event">
+                      {% set ev = parts[2] if parts|length > 2 else '' %}
+                      {% if 'Entered' in ev %}
+                        <span class="badge bg-success">{{ ev }}</span>
+                      {% elif 'Left' in ev %}
+                        <span class="badge bg-secondary">{{ ev }}</span>
+                      {% elif 'ALERT' in ev or is_alert %}
+                        <span class="badge bg-danger">{{ ev }}</span>
+                      {% else %}
+                        {{ ev }}
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          {% else %}
+            <p class="text-muted p-3 mb-0">{{ t.log_empty }}</p>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Pagination -->
+      {% if total_pages > 1 %}
+      <nav class="mt-3">
+        <ul class="pagination pagination-sm justify-content-center">
+          <li class="page-item {% if page == 1 %}disabled{% endif %}">
+            <a class="page-link"
+               href="/logs?lang={{ lang }}&page={{ page - 1 }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}">
+              &laquo;
+            </a>
+          </li>
+          {% for p in range([1, page - 2]|max, [total_pages + 1, page + 3]|min) %}
+            <li class="page-item {% if p == page %}active{% endif %}">
+              <a class="page-link"
+                 href="/logs?lang={{ lang }}&page={{ p }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}">
+                {{ p }}
+              </a>
+            </li>
+          {% endfor %}
+          <li class="page-item {% if page == total_pages %}disabled{% endif %}">
+            <a class="page-link"
+               href="/logs?lang={{ lang }}&page={{ page + 1 }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}">
+              &raquo;
+            </a>
+          </li>
+        </ul>
+        <p class="text-center text-muted small">{{ t.log_page_of }} {{ page }} {{ t.log_of }} {{ total_pages }}</p>
+      </nav>
+      {% endif %}
+
+      <p class="mt-3">
+        <a href="/?lang={{ lang }}" class="btn btn-outline-secondary btn-sm">{{ t.back }}</a>
+      </p>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      function filterLogs() {
+        const q    = document.getElementById('searchInput').value.toLowerCase();
+        const name = document.getElementById('nameFilter').value.toLowerCase();
+        const rows = document.querySelectorAll('.log-row');
+        let visible = 0;
+        rows.forEach(row => {
+          const text    = row.innerText.toLowerCase();
+          const rowName = row.querySelector('.log-name').innerText.trim().toLowerCase();
+          const show = (!q || text.includes(q)) && (!name || rowName.includes(name));
+          row.style.display = show ? '' : 'none';
+          if (show) visible++;
+        });
+      }
+      filterLogs();
+    </script>
+  </body>
+</html>

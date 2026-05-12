@@ -1,0 +1,439 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t.app_name }} — Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link rel="icon" href="/static/img/face_icon.png">
+    <link rel="stylesheet" href="/static/css/styles.css">
+    <style>
+      body { background: #f3f5f9; }
+
+      .navbar { box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+
+      .dash-card {
+        border: none;
+        border-radius: 16px;
+        box-shadow: 0 2px 12px rgba(0,0,0,.07);
+        transition: box-shadow .2s;
+      }
+      .dash-card:hover { box-shadow: 0 4px 20px rgba(0,0,0,.12); }
+
+      .icon-circle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      /* Camera status pulse */
+      @keyframes pulse {
+        0%,100% { opacity: 1; }
+        50%      { opacity: .4; }
+      }
+      .pulse { animation: pulse 1.8s ease-in-out infinite; }
+
+      /* Person row */
+      .person-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 7px 12px;
+        border-radius: 10px;
+        background: #fff;
+        border: 1px solid #e9ecef;
+        transition: background .15s, border-color .15s;
+      }
+      .person-row:hover { background: #f0f4ff; border-color: #c7d5ff; }
+
+      .person-avatar {
+        width: 32px; height: 32px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #4b6cb7 0%, #48b97b 100%);
+        display: flex; align-items: center; justify-content: center;
+        color: #fff; font-size: .85rem; flex-shrink: 0;
+        font-weight: 600;
+      }
+
+      .person-actions { display: flex; gap: 4px; margin-left: auto; }
+      .person-actions .btn { opacity: .55; transition: opacity .15s; padding: 2px 5px; }
+      .person-row:hover .person-actions .btn { opacity: 1; }
+
+      /* Quick action cards */
+      .action-card {
+        border-radius: 14px;
+        border: 1.5px solid transparent;
+        padding: 16px 18px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        text-decoration: none;
+        color: inherit;
+        background: #fff;
+        box-shadow: 0 1px 6px rgba(0,0,0,.06);
+        transition: box-shadow .2s, border-color .2s, transform .15s;
+        flex: 1 1 180px;
+      }
+      .action-card:hover {
+        box-shadow: 0 4px 16px rgba(0,0,0,.12);
+        transform: translateY(-2px);
+        color: inherit;
+      }
+      .action-card .ac-icon {
+        width: 44px; height: 44px;
+        border-radius: 12px;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 1.3rem; flex-shrink: 0;
+      }
+      .action-card .ac-label { font-weight: 600; font-size: .9rem; line-height: 1.2; }
+      .action-card .ac-sub   { font-size: .75rem; color: #6c757d; margin-top: 2px; }
+    </style>
+  </head>
+  <body>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+      <div class="container-fluid">
+        <a class="navbar-brand d-flex align-items-center gap-2" href="/?lang={{ lang }}">
+          <img src="/static/img/face_icon.png" alt="" style="height:24px;width:24px;">
+          {{ t.app_name }}
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarMain">
+          <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+            <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
+              <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
+              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
+              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
+              <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/analytics?lang={{ lang }}">
+              <i class="bi bi-bar-chart-fill"></i> {{ t.nav_analytics }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
+              <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+          </ul>
+          <div class="d-flex align-items-center gap-2">
+            <a class="btn btn-sm btn-outline-light" href="/?lang=en">EN</a>
+            <a class="btn btn-sm btn-outline-light" href="/?lang=uk">UK</a>
+            <a class="btn btn-sm btn-outline-warning" href="/logout">
+              <i class="bi bi-box-arrow-right"></i> {{ t.logout }}
+            </a>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container py-4">
+
+      <!-- Row 1: Camera + Persons -->
+      <div class="row g-3 mb-3">
+
+        <!-- Camera card -->
+        <div class="col-md-4">
+          <div class="dash-card card h-100">
+            <div class="card-body p-4">
+
+              <div class="d-flex align-items-center gap-3 mb-4">
+                <div class="icon-circle bg-primary bg-opacity-10" style="width:48px;height:48px;">
+                  <i class="bi bi-webcam-fill text-primary fs-5"></i>
+                </div>
+                <div>
+                  <h5 class="mb-0 fw-bold">{{ t.camera }}</h5>
+                  <small class="text-muted">{{ t.status }}</small>
+                </div>
+              </div>
+
+              <!-- Live status -->
+              <div class="d-flex align-items-center gap-2 mb-3">
+                <span id="cameraStatusBadge">
+                  {% if camera_running %}
+                    <span class="badge rounded-pill px-3 py-2 bg-success fs-6">
+                      <i class="bi bi-circle-fill me-1 pulse" style="font-size:.55rem;"></i>{{ t.running }}
+                    </span>
+                  {% else %}
+                    <span class="badge rounded-pill px-3 py-2 bg-secondary fs-6">
+                      <i class="bi bi-circle-fill me-1" style="font-size:.55rem;"></i>{{ t.stopped }}
+                    </span>
+                  {% endif %}
+                </span>
+              </div>
+
+              <!-- Live video feed -->
+              <div id="videoWrap" class="mb-3 rounded-3 overflow-hidden bg-dark"
+                   style="display:{% if camera_running %}block{% else %}none{% endif %};">
+                <img id="videoFeed"
+                     src="/video_feed"
+                     alt="Live"
+                     class="w-100 d-block"
+                     style="max-height:220px;object-fit:contain;">
+              </div>
+
+              <div class="d-grid gap-2">
+                <form method="post" action="/start_camera?lang={{ lang }}">
+                  <button class="btn btn-primary w-100">
+                    <i class="bi bi-play-fill me-1"></i>{{ t.start_camera }}
+                  </button>
+                </form>
+                <form method="post" action="/stop_camera?lang={{ lang }}">
+                  <button class="btn btn-outline-secondary w-100">
+                    <i class="bi bi-stop-fill me-1"></i>{{ t.stop_camera }}
+                  </button>
+                </form>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Persons card -->
+        <div class="col-md-8">
+          <div class="dash-card card h-100">
+            <div class="card-body p-4">
+
+              <div class="d-flex align-items-center gap-3 mb-3">
+                <div class="icon-circle bg-success bg-opacity-10" style="width:48px;height:48px;">
+                  <i class="bi bi-people-fill text-success fs-5"></i>
+                </div>
+                <div class="flex-grow-1">
+                  <h5 class="mb-0 fw-bold">{{ t.embeddings }}</h5>
+                  <small class="text-muted">{{ t.registered_persons }}</small>
+                </div>
+                {% if emb.exists %}
+                  <span class="badge rounded-pill bg-success px-3 py-2 fs-6"
+                        id="embCountBadge">{{ emb.names | unique | list | length }}</span>
+                {% endif %}
+              </div>
+
+              {% if emb.exists %}
+                <!-- Person search -->
+                <div class="mb-2">
+                  <input type="text" id="personSearch" class="form-control form-control-sm"
+                         placeholder="🔍 {{ t.search_persons }}"
+                         oninput="filterPersons(this.value)">
+                </div>
+
+                <div id="embList" class="d-flex flex-column gap-2 mb-3"
+                     style="max-height:220px;overflow-y:auto;padding-right:4px;">
+                  {% for n in emb.names | unique %}
+                    <div class="person-row" data-name="{{ n | lower }}">
+                      <img src="/person/{{ n }}/avatar"
+                           class="person-avatar"
+                           style="object-fit:cover;"
+                           onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+                           alt="{{ n }}">
+                      <div class="person-avatar" style="display:none;">{{ n[0] | upper }}</div>
+                      <span class="fw-semibold text-truncate" style="font-size:.9rem;max-width:160px;">{{ n }}</span>
+                      <div class="person-actions">
+                        <a href="/person/{{ n }}/photos?lang={{ lang }}"
+                           class="btn btn-link btn-sm text-primary p-1"
+                           title="{{ t.view_photos }}">
+                          <i class="bi bi-images"></i>
+                        </a>
+                        <button type="button"
+                                class="btn btn-link btn-sm text-secondary p-1"
+                                title="{{ t.rename_person }}"
+                                onclick="openRename('{{ n }}')">
+                          <i class="bi bi-pencil"></i>
+                        </button>
+                        <form method="post" action="/delete_person?lang={{ lang }}" class="d-inline m-0">
+                          <input type="hidden" name="name" value="{{ n }}">
+                          <button type="submit"
+                                  class="btn btn-link btn-sm text-danger p-1"
+                                  title="{{ t.delete_person }}"
+                                  onclick="return confirm('{{ t.confirm_delete }} {{ n }}?')">
+                            <i class="bi bi-trash3"></i>
+                          </button>
+                        </form>
+                      </div>
+                    </div>
+                  {% endfor %}
+                  <div id="noPersonsFound" class="text-muted small text-center py-2" style="display:none;">
+                    {{ t.no_search_results }}
+                  </div>
+                </div>
+
+                <form method="post" action="/rebuild_embeddings?lang={{ lang }}">
+                  <button class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-clockwise me-1"></i>{{ t.rebuild_embeddings }}
+                  </button>
+                </form>
+
+              {% else %}
+                <div class="text-center text-muted py-4">
+                  <i class="bi bi-person-slash fs-1 d-block mb-2 opacity-40"></i>
+                  <p class="mb-0">{{ t.no_embeddings }}</p>
+                </div>
+              {% endif %}
+
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Row 2: Quick actions -->
+      <div class="dash-card card">
+        <div class="card-body p-4">
+          <h6 class="text-muted text-uppercase fw-semibold small mb-3">
+            <i class="bi bi-lightning-charge-fill text-warning me-1"></i>{{ t.quick_actions }}
+          </h6>
+          <div class="d-flex flex-wrap gap-3">
+
+            <a class="action-card" href="/enroll?lang={{ lang }}"
+               style="border-color:#c7d5ff;">
+              <div class="ac-icon" style="background:#e8edff;">
+                <i class="bi bi-person-plus-fill text-primary"></i>
+              </div>
+              <div>
+                <div class="ac-label">{{ t.start_enrollment }}</div>
+                <div class="ac-sub">{{ t.action_enroll_sub }}</div>
+              </div>
+            </a>
+
+            <a class="action-card" href="/add_user?lang={{ lang }}"
+               style="border-color:#c3e6cb;">
+              <div class="ac-icon" style="background:#e6f4ea;">
+                <i class="bi bi-camera-fill text-success"></i>
+              </div>
+              <div>
+                <div class="ac-label">{{ t.add_user_capture }}</div>
+                <div class="ac-sub">{{ t.action_add_sub }}</div>
+              </div>
+            </a>
+
+            <a class="action-card" href="/upload_photos?lang={{ lang }}"
+               style="border-color:#b8d4f5;">
+              <div class="ac-icon" style="background:#e0eeff;">
+                <i class="bi bi-cloud-arrow-up-fill" style="color:#0d6efd;"></i>
+              </div>
+              <div>
+                <div class="ac-label">{{ t.nav_upload }}</div>
+                <div class="ac-sub">{{ t.action_upload_sub }}</div>
+              </div>
+            </a>
+
+            <a class="action-card" href="/logs?lang={{ lang }}"
+               style="border-color:#d5d5d5;">
+              <div class="ac-icon" style="background:#f0f0f0;">
+                <i class="bi bi-journal-text text-secondary"></i>
+              </div>
+              <div>
+                <div class="ac-label">{{ t.view_logs }}</div>
+                <div class="ac-sub">{{ t.action_logs_sub }}</div>
+              </div>
+            </a>
+
+            <a class="action-card" href="/analytics?lang={{ lang }}"
+               style="border-color:#ffd6a5;">
+              <div class="ac-icon" style="background:#fff3e0;">
+                <i class="bi bi-bar-chart-fill text-warning"></i>
+              </div>
+              <div>
+                <div class="ac-label">{{ t.view_analytics }}</div>
+                <div class="ac-sub">{{ t.action_analytics_sub }}</div>
+              </div>
+            </a>
+
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Rename modal -->
+    <div class="modal fade" id="renameModal" tabindex="-1">
+      <div class="modal-dialog modal-sm">
+        <div class="modal-content rounded-4 border-0 shadow">
+          <form method="post" action="/rename_person?lang={{ lang }}">
+            <div class="modal-header border-0 pb-0">
+              <h6 class="modal-title fw-bold">
+                <i class="bi bi-pencil-square me-1 text-primary"></i>{{ t.rename_title }}
+              </h6>
+              <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-2">
+              <input type="hidden" name="old_name" id="renameOldName">
+              <label class="form-label small fw-semibold text-muted">{{ t.rename_new_name }}</label>
+              <input type="text" name="new_name" id="renameNewName"
+                     class="form-control rounded-3" required autocomplete="off">
+            </div>
+            <div class="modal-footer border-0 pt-0">
+              <button type="button" class="btn btn-outline-secondary btn-sm rounded-3"
+                      data-bs-dismiss="modal">{{ t.back }}</button>
+              <button type="submit" class="btn btn-primary btn-sm rounded-3">
+                <i class="bi bi-check-lg me-1"></i>{{ t.rename_person }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      const T_RUNNING = "{{ t.running }}";
+      const T_STOPPED = "{{ t.stopped }}";
+
+      function filterPersons(q) {
+        const term = q.toLowerCase().trim();
+        let visible = 0;
+        document.querySelectorAll('#embList .person-row').forEach(row => {
+          const name = row.dataset.name || '';
+          const show = !term || name.includes(term);
+          row.style.display = show ? '' : 'none';
+          if (show) visible++;
+        });
+        const noResult = document.getElementById('noPersonsFound');
+        if (noResult) noResult.style.display = visible === 0 ? '' : 'none';
+      }
+
+      function updateCameraStatus(running) {
+        const el = document.getElementById('cameraStatusBadge');
+        const wrap = document.getElementById('videoWrap');
+        const feed = document.getElementById('videoFeed');
+        if (el) {
+          if (running) {
+            el.innerHTML = `<span class="badge rounded-pill px-3 py-2 bg-success fs-6"><i class="bi bi-circle-fill me-1 pulse" style="font-size:.55rem;"></i>${T_RUNNING}</span>`;
+          } else {
+            el.innerHTML = `<span class="badge rounded-pill px-3 py-2 bg-secondary fs-6"><i class="bi bi-circle-fill me-1" style="font-size:.55rem;"></i>${T_STOPPED}</span>`;
+          }
+        }
+        if (wrap) {
+          wrap.style.display = running ? 'block' : 'none';
+          // reload stream src when camera starts to reconnect
+          if (running && feed) {
+            feed.src = '/video_feed?' + Date.now();
+          }
+        }
+      }
+
+      function pollStatus() {
+        fetch('/camera_status')
+          .then(r => r.ok ? r.json() : null)
+          .then(d => { if (d) updateCameraStatus(d.running); })
+          .catch(() => {});
+      }
+      setInterval(pollStatus, 3000);
+
+      function openRename(name) {
+        document.getElementById('renameOldName').value = name;
+        document.getElementById('renameNewName').value = name;
+        new bootstrap.Modal(document.getElementById('renameModal')).show();
+        setTimeout(() => document.getElementById('renameNewName').select(), 300);
+      }
+    </script>
+  </body>
+</html>

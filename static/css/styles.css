@@ -1,0 +1,63 @@
+/* Custom styles for Face App */
+body {
+  background: #f0f2f5;
+}
+
+/* Navbar */
+.navbar-brand img {
+  height: 26px;
+  width: 26px;
+}
+.navbar .nav-link {
+  font-size: .9rem;
+}
+
+/* Cards */
+.card {
+  border-radius: .75rem;
+}
+.card ul {
+  padding-left: 1.25rem;
+}
+
+/* Form pages — centered card with soft shadow */
+.form-control-lg {
+  font-size: 1rem;
+}
+.input-group .form-control {
+  min-width: 60px;
+}
+
+/* Feature icon circle */
+.feature-icon {
+  box-shadow: 0 4px 16px rgba(0,0,0,.15);
+}
+
+/* Tips block */
+.card.bg-light {
+  border-radius: .75rem;
+}
+kbd {
+  font-size: .78rem;
+}
+
+/* Badge variants */
+.badge-custom {
+  background: linear-gradient(90deg,#4b6cb7,#182848);
+  color: #fff;
+}
+
+/* Legacy helpers */
+.logo-inline {
+  display: inline-flex;
+  align-items: center;
+}
+.logo-inline img { margin-right: 8px; height:28px; }
+
+/* Log table monospace time */
+.text-monospace { font-family: monospace; }
+
+/* Smooth alert entry */
+.alert {
+  border-radius: .6rem;
+}

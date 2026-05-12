@@ -1,0 +1,12 @@
+venv310/
+__pycache__/
+*.pyc
+*.pyo
+*.pid
+yolo_camera.log
+build_embeddings.log
+.git/
+.pytest_cache/
+tests/
+*.npz
+log.txt
