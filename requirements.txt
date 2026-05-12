@@ -13,3 +13,4 @@ Pillow==12.1.1
 gunicorn==25.1.0
 limits==5.8.0
 ordered-set==4.1.0
+cloudinary==1.44.2
