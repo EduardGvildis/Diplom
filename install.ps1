@@ -161,4 +161,4 @@ Write-Host "  Double-click 'Face App' on Desktop to start" -ForegroundColor Cyan
 Write-Host "  Then open: http://127.0.0.1:5000" -ForegroundColor Cyan
 Write-Host ""
 $ans = Read-Host "  Launch now? (y/n)"
-if ($ans -match '^[yY]') { Start-Process $startBat }
+if ($ans -match '^[yY]') { Start-Process $vbsPath }
