@@ -91,47 +91,61 @@ if (-not (Test-Path $facesDir)) { New-Item -ItemType Directory -Path $facesDir |
 $streamDir = Join-Path $PROJECT_DIR "static\stream"
 if (-not (Test-Path $streamDir)) { New-Item -ItemType Directory -Path $streamDir -Force | Out-Null }
 
-# Step 5 - START.bat
+# Step 5 - Launcher (VBScript — hidden server + auto browser)
 Write-Step 5 "Creating launcher..."
-$startBat = Join-Path $PROJECT_DIR "START.bat"
-$lines = [string[]]@(
-    "@echo off",
-    "chcp 65001 > nul",
-    "title Face App",
-    "cd /d `"%~dp0`"",
-    "echo.",
-    "echo  +------------------------------------+",
-    "echo  |           Face App                 |",
-    "echo  +------------------------------------+",
-    "echo.",
-    "echo  Starting server...",
-    "call venv310\Scripts\activate",
-    "start /b python flask_app.py",
-    "echo  Server started!",
-    "echo.",
-    "timeout /t 3 /nobreak > nul",
-    "start http://127.0.0.1:5000",
-    "echo  Browser: http://127.0.0.1:5000",
-    "echo.",
-    "echo  Ctrl+C to stop.",
-    "echo.",
-    "pause"
-)
-[System.IO.File]::WriteAllLines($startBat, $lines, [System.Text.Encoding]::ASCII)
-Write-OK "START.bat created"
+$utf8NoBom = New-Object System.Text.UTF8Encoding $false
 
-# Step 6 - Shortcut
+$vbsPath = Join-Path $PROJECT_DIR "launcher.vbs"
+$vbsLines = [string[]]@(
+    "Set oShell = CreateObject(""WScript.Shell"")",
+    "Set oFS    = CreateObject(""Scripting.FileSystemObject"")",
+    "scriptDir  = oFS.GetParentFolderName(WScript.ScriptFullName)",
+    "pythonExe  = scriptDir & ""\venv310\Scripts\python.exe""",
+    "appScript  = scriptDir & ""\flask_app.py""",
+    "oShell.Run Chr(34) & pythonExe & Chr(34) & "" "" & Chr(34) & appScript & Chr(34), 0, False",
+    "WScript.Sleep 3000",
+    "Dim url : url = ""http://127.0.0.1:5000""",
+    "Dim browsers(3)",
+    "browsers(0) = ""chrome.exe""",
+    "browsers(1) = ""msedge.exe""",
+    "browsers(2) = ""firefox.exe""",
+    "browsers(3) = ""iexplore.exe""",
+    "Dim i, opened : opened = False",
+    "For i = 0 To 3",
+    "    On Error Resume Next",
+    "    oShell.Run browsers(i) & "" "" & url, 1, False",
+    "    If Err.Number = 0 Then opened = True : Exit For",
+    "    Err.Clear",
+    "Next",
+    "On Error GoTo 0",
+    "If Not opened Then MsgBox ""Open manually: "" & url, vbInformation, ""Face App"" : End If"
+)
+[System.IO.File]::WriteAllLines($vbsPath, $vbsLines, $utf8NoBom)
+Write-OK "launcher.vbs created"
+
+$stopPath = Join-Path $PROJECT_DIR "STOP.bat"
+$stopLines = [string[]]@(
+    "@echo off",
+    "taskkill /F /IM python.exe >nul 2>&1",
+    "echo Server stopped.",
+    "timeout /t 2 /nobreak > nul"
+)
+[System.IO.File]::WriteAllLines($stopPath, $stopLines, $utf8NoBom)
+Write-OK "STOP.bat created"
+
+# Step 6 - Shortcut -> launcher.vbs
 Write-Step 6 "Creating desktop shortcut..."
 try {
-    $desktop = [Environment]::GetFolderPath('Desktop')
-    $lnkPath = Join-Path $desktop "Face App.lnk"
+    $desktop  = [Environment]::GetFolderPath('Desktop')
+    $lnkPath  = Join-Path $desktop "Face App.lnk"
     $iconFile = Join-Path $PROJECT_DIR "assets\img\video_logo.ico"
     $wsh = New-Object -ComObject WScript.Shell
     $lnk = $wsh.CreateShortcut($lnkPath)
-    $lnk.TargetPath = $startBat
+    $lnk.TargetPath       = "wscript.exe"
+    $lnk.Arguments        = "`"$vbsPath`""
     $lnk.WorkingDirectory = $PROJECT_DIR
-    $lnk.Description = "Face App"
-    $lnk.WindowStyle = 1
+    $lnk.Description      = "Face App"
+    $lnk.WindowStyle      = 1
     if (Test-Path $iconFile) { $lnk.IconLocation = $iconFile }
     $lnk.Save()
     Write-OK "Shortcut 'Face App' created on Desktop"
