@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 > nul
-title Face Recognition — Installer
+title Face App — Installer
 
 echo.
 echo  Запуск інсталятора...
