@@ -41,36 +41,53 @@ BLACKLIST: set = set(_sec_cfg.get("blacklist", []) or [])
 print("🚀 Запуск YOLO...")
 model = YOLO("yolov8n.pt")
 
-def open_camera():
-    backends = [cv2.CAP_DSHOW, cv2.CAP_MSMF, 0]
-    for backend in backends:
-        for idx in range(0, 4):
-            try:
-                cap = cv2.VideoCapture(idx, backend) if backend != 0 else cv2.VideoCapture(idx)
-                time.sleep(0.2)
-                if cap.isOpened():
-                    print(f"✅ Камера відкрита: index={idx}, backend={backend}")
-                    return cap
-                cap.release()
-            except cv2.error as exc:
-                print(f"Camera open failed (idx={idx}, backend={backend}): {exc}")
-                continue
-    return None
-
-cap = open_camera()
-if cap is None or not cap.isOpened():
-    print("❌ Камера не відкрилась. Спробуйте закрити інші програми або перевірити індекс пристрою.")
-    exit()
-
-# quick parse for camera tuning args (width/height/fps/codec/warm_frames) — set capture props early
+# Parse camera args first so --index (USB index or RTSP/HTTP URL) is available before open_camera
 cam_parser = argparse.ArgumentParser(add_help=False)
 cam_parser.add_argument('--width', type=int)
 cam_parser.add_argument('--height', type=int)
 cam_parser.add_argument('--fps', type=int)
 cam_parser.add_argument('--codec', type=str)
-cam_parser.add_argument('--index', type=int)
+cam_parser.add_argument('--index', type=str)  # str: supports numeric index OR rtsp:// / http:// URL
 cam_parser.add_argument('--warm_frames', type=int)
+cam_parser.add_argument('--stream-id', type=int, default=0)
 cam_args, _cam_rest = cam_parser.parse_known_args()
+_STREAM_ID = getattr(cam_args, 'stream_id', 0)
+
+def open_camera(source=None):
+    # RTSP / HTTP URL — network camera (IMOU, Dahua, etc.)
+    if isinstance(source, str) and not source.isdigit():
+        print(f"Opening network camera: {source}")
+        cap = cv2.VideoCapture(source)
+        time.sleep(1.5)
+        if cap.isOpened():
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            print(f"✅ Network camera opened: {source}")
+            return cap
+        cap.release()
+        print(f"❌ Could not open network camera: {source}")
+        return None
+    # USB / built-in camera by index
+    idx = int(source) if source is not None and str(source).isdigit() else None
+    backends = [cv2.CAP_DSHOW, cv2.CAP_MSMF, 0]
+    for backend in backends:
+        indices = [idx] if idx is not None else range(0, 4)
+        for i in indices:
+            try:
+                cap = cv2.VideoCapture(i, backend) if backend != 0 else cv2.VideoCapture(i)
+                time.sleep(0.2)
+                if cap.isOpened():
+                    print(f"✅ Камера відкрита: index={i}, backend={backend}")
+                    return cap
+                cap.release()
+            except cv2.error as exc:
+                print(f"Camera open failed (idx={i}, backend={backend}): {exc}")
+                continue
+    return None
+
+cap = open_camera(getattr(cam_args, 'index', None))
+if cap is None or not cap.isOpened():
+    print("❌ Камера не відкрилась. Спробуйте закрити інші програми або перевірити індекс пристрою.")
+    exit()
 
 _CODEC_MAP = {
     'MJPG': cv2.VideoWriter_fourcc(*'MJPG'),
@@ -99,15 +116,16 @@ LOG_FILE = os.path.join(BASE_DIR, _paths_cfg.get("log_file", "log.txt"))
 EMB_FILE = os.path.join(BASE_DIR, _paths_cfg.get("embeddings_file", "embeddings.npz"))
 YOLO_MODEL = _paths_cfg.get("yolo_model", "yolov8n.pt")
 
-# Shared frame file for web streaming
-STREAM_DIR = os.path.join(BASE_DIR, 'static', 'stream')
-STREAM_FILE = os.path.join(STREAM_DIR, 'latest.jpg')
+# Shared frame file for web streaming (per camera stream)
+STREAM_DIR  = os.path.join(BASE_DIR, 'static', 'stream')
+STREAM_FILE = os.path.join(STREAM_DIR, f'cam{_STREAM_ID}.jpg')
 os.makedirs(STREAM_DIR, exist_ok=True)
 
 DEFAULT_STABILIZE_FRAMES = _rec_cfg.get("stabilize_frames", 6)
 DEFAULT_SIMILARITY_THRESHOLD = _rec_cfg.get("similarity_threshold", 0.45)
 TRACK_TIMEOUT = _rec_cfg.get("track_timeout", 1.2)
 TRACK_MAX_DIST_SQ = _rec_cfg.get("track_max_dist_sq", 5000)
+RECOG_INTERVAL = _rec_cfg.get("recog_interval", 20)  # рідше → менше навантаження на CPU
 
 DEFAULT_REQUESTED_FPS = _cam_cfg.get("fps", 30)
 DEFAULT_REQUESTED_WIDTH = _cam_cfg.get("width", 640)
@@ -137,6 +155,8 @@ elif arg_warm is not None:
 else:
     WARM_FRAMES = _cam_cfg.get("warm_frames", 10)
 HEADLESS = bool(getattr(args, 'headless', False))
+if not HEADLESS:
+    cv2.namedWindow("YOLO + Face Recognition", cv2.WINDOW_AUTOSIZE)
 try:
     # apply requested or default width/height to improve FPS
     if getattr(cam_args, 'width', None):
@@ -224,125 +244,123 @@ if os.path.isdir(FACES_DIR):
         if fn.lower().endswith((".jpg", ".jpeg", ".png")):
             face_templates.append(os.path.join(FACES_DIR, fn))
 
-# load OpenCV Haar cascade for face detection (used inside person bbox)
-face_cascade = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
+# ── Асинхронне розпізнавання облич на повному кадрі ─────────────────────────
+# ── Кеш результатів по людинах: ключ = позиція центру в сітці ────────────────
+# Зберігає (name, sim, face_x1, face_y1, face_x2, face_y2, last_frame)
+_person_cache: dict = {}
+_person_lock  = threading.Lock()
+_person_exec  = ThreadPoolExecutor(max_workers=2)
+CACHE_LIFE_S  = 1.5   # секунд між повторними запусками ArcFace для тієї ж позиції
+GRID_SIZE     = 90
 
-# simple LRU cache for embeddings to avoid repeated DeepFace calls
-EMB_CACHE = OrderedDict()
+def _pos_key(cx: int, cy: int) -> tuple:
+    return (cx // GRID_SIZE, cy // GRID_SIZE)
 
-def _img_hash(img):
+def _run_arcface(person_crop: np.ndarray, cx: int, cy: int,
+                 px1: int, py1: int, crop_scale: float) -> None:
+    """
+    Фонова задача: mtcnn шукає обличчя ВСЕРЕДИНІ bbox людини → ArcFace → кеш.
+    person_crop — вже зменшений кроп; px1/py1 — позиція bbox у оригінальному кадрі.
+    """
     try:
-        small = cv2.resize(img, (160, 160))
-        _, buf = cv2.imencode('.jpg', small, [int(cv2.IMWRITE_JPEG_QUALITY), 60])
-        h = hashlib.sha1(buf.tobytes()).hexdigest()
-        return h
+        reps = DeepFace.represent(
+            img_path=person_crop,
+            enforce_detection=True,
+            model_name=DEEPFACE_MODEL,
+            detector_backend="mtcnn",
+            align=True,
+        )
+        if not reps:
+            return
+        # беремо перший (найбільший) результат
+        rep  = reps[0] if isinstance(reps, list) else reps
+        arr  = np.array(rep["embedding"]) if isinstance(rep, dict) else parse_deepface_rep(reps)
+        if arr is None:
+            return
+        name, sim = match_embedding(arr)
+
+        # перераховуємо координати обличчя в оригінальний кадр
+        area = rep.get("facial_area", {}) if isinstance(rep, dict) else {}
+        fx1 = px1 + int(area.get("x", 0) / crop_scale)
+        fy1 = py1 + int(area.get("y", 0) / crop_scale)
+        fw  = int(area.get("w", 0) / crop_scale)
+        fh  = int(area.get("h", 0) / crop_scale)
+        fx2, fy2 = fx1 + fw, fy1 + fh
     except Exception:
-        return None
+        name, sim = "Unknown", 0.0
+        fx1 = fy1 = fx2 = fy2 = 0
 
-# Async worker setup: submit embedding computations to background thread(s)
-EXECUTOR = ThreadPoolExecutor(max_workers=ASYNC_WORKERS)
-# track pending submissions to avoid duplicates: key -> Future
-PENDING = {}
-PENDING_LOCK = threading.Lock()
+    now = time.time()
+    key = _pos_key(cx, cy)
+    with _person_lock:
+        prev = _person_cache.get(key)
+        # Структура: (name, sim, fx1, fy1, fx2, fy2, timestamp, history_deque)
+        if prev is None:
+            hist = deque(maxlen=5)
+        else:
+            hist = prev[7]
 
-def _compute_and_cache(img, key):
-    try:
-        rep = DeepFace.represent(img_path=img, enforce_detection=False, model_name=DEEPFACE_MODEL, detector_backend=DEEPFACE_BACKEND)
-        arr = parse_deepface_rep(rep)
-        if arr is None:
-            return None
-        with PENDING_LOCK:
-            if key in PENDING:
-                del PENDING[key]
-        EMB_CACHE[key] = arr
-        if len(EMB_CACHE) > CACHE_MAX_ENTRIES:
-            EMB_CACHE.popitem(last=False)
-        return arr
-    except Exception as exc:
-        print(f"_compute_and_cache error: {exc}")
-        with PENDING_LOCK:
-            if key in PENDING:
-                del PENDING[key]
-        return None
+        hist.append((name, sim))
 
-def verify_against_templates(face_img):
-    # fallback verification using DeepFace.verify against images in `faces/`
-    best_name = "Unknown"
-    best_score = 0.0
-    if not face_templates:
-        return best_name, 0
+        # Стабільне ім'я: беремо те що зустрічається найчастіше в останніх 5
+        name_votes: dict = {}
+        for n, s in hist:
+            if n not in name_votes:
+                name_votes[n] = []
+            name_votes[n].append(s)
 
-    for tpl in face_templates:
-        try:
-            res = DeepFace.verify(img1_path=face_img, img2_path=tpl, enforce_detection=False)
-            dist = res.get('distance', None)
-            if dist is None:
-                continue
-            conf = max(0.0, 1.0 - dist)
-            if conf > best_score:
-                best_score = conf
-                best_name = os.path.splitext(os.path.basename(tpl))[0]
-        except Exception:
-            continue
+        # Ім'я підтверджене якщо з'являється >= 3 разів з 5
+        confirmed_name, confirmed_sim = "Unknown", 0.0
+        for n, scores in name_votes.items():
+            if n != "Unknown" and len(scores) >= 3:
+                avg = sum(scores) / len(scores)
+                if avg > confirmed_sim:
+                    confirmed_sim = avg
+                    confirmed_name = n
 
-    return best_name, int(best_score * 100)
+        _person_cache[key] = (confirmed_name, confirmed_sim,
+                              fx1, fy1, fx2, fy2, now, hist)
 
-def get_embedding(face_img):
-    key = _img_hash(face_img) if face_img is not None else None
-    if key is not None and key in EMB_CACHE:
-        emb = EMB_CACHE.pop(key)
-        EMB_CACHE[key] = emb
-        return emb
-    try:
-        rep = DeepFace.represent(img_path=face_img, enforce_detection=False, model_name=DEEPFACE_MODEL, detector_backend=DEEPFACE_BACKEND)
-        arr = parse_deepface_rep(rep)
-        if arr is None:
-            return None
-        if key is not None:
-            EMB_CACHE[key] = arr
-            if len(EMB_CACHE) > CACHE_MAX_ENTRIES:
-                EMB_CACHE.popitem(last=False)
-        return arr
-    except Exception as exc:
-        print(f"get_embedding error: {exc}")
-        return None
+def _get_cached(cx: int, cy: int) -> tuple:
+    key = _pos_key(cx, cy)
+    with _person_lock:
+        v = _person_cache.get(key)
+        if v is None:
+            return "Unknown", 0.0, 0, 0, 0, 0
+        return v[0], v[1], v[2], v[3], v[4], v[5]  # name,sim,fx1,fy1,fx2,fy2
 
-def get_embedding_async(face_img):
-    """Non-blocking: return cached embedding if present; otherwise enqueue computation and return None."""
-    if face_img is None:
-        return None
-    key = _img_hash(face_img)
-    if key is None:
-        return None
-    # return from cache if ready
-    if key in EMB_CACHE:
-        emb = EMB_CACHE.pop(key)
-        EMB_CACHE[key] = emb
-        return emb
-    # otherwise submit background job if not already pending
-    with PENDING_LOCK:
-        if key not in PENDING:
-            try:
-                fut = EXECUTOR.submit(_compute_and_cache, face_img.copy(), key)
-                PENDING[key] = fut
-            except Exception:
-                pass
-    return None
+def _purge_old_cache() -> None:
+    now = time.time()
+    with _person_lock:
+        stale = [k for k, v in _person_cache.items() if now - v[6] > 10.0]
+        for k in stale:
+            del _person_cache[k]
+
+# Набір запущених задач (щоб не запускати дублі для тієї ж позиції)
+_pending_keys: set = set()
+_pending_lock  = threading.Lock()
+
 
 def match_embedding(emb):
     if embeddings is None or emb is None:
         return "Unknown", 0.0
-    # cosine similarity
     emb_norm = np.linalg.norm(emb)
     if emb_norm == 0:
         return "Unknown", 0.0
     sims = embeddings.dot(emb) / (emb_norms * emb_norm + 1e-10)
-    best_idx = int(np.argmax(sims))
-    best_sim = float(sims[best_idx])
-    best_name = str(labels[best_idx])
+    # per-person max: кожна людина має рівний шанс незалежно від кількості фото
+    person_best: dict = {}
+    for idx, label in enumerate(labels):
+        sim = float(sims[idx])
+        if label not in person_best or sim > person_best[label]:
+            person_best[label] = sim
+    if not person_best:
+        return "Unknown", 0.0
+    best_name = max(person_best, key=lambda k: person_best[k])
+    best_sim = person_best[best_name]
     if best_sim < SIMILARITY_THRESHOLD:
-        return "Unknown", float(best_sim)
-    return best_name, float(best_sim)
+        return "Unknown", best_sim
+    return best_name, best_sim
 
 class SimpleTracker:
     def __init__(self):
@@ -466,113 +484,118 @@ fps_time = time.time()
 frame_count = 0
 fps = 0.0
 
+YOLO_SCALE   = 0.3    # зменшено для кращого FPS на RTSP
+MAX_CROP_PX  = 320   # максимальна сторона кропу перед mtcnn
+
+# ── RTSP буфер: окремий потік щоб завжди мати останній кадр ──────────────────
+_index_src = getattr(cam_args, 'index', None)
+_IS_RTSP = isinstance(_index_src, str) and not str(_index_src).isdigit()
+
+_rtsp_frame = None
+_rtsp_ret   = False
+_rtsp_lock  = threading.Lock()
+
+def _rtsp_grabber():
+    global _rtsp_frame, _rtsp_ret
+    while True:
+        ret, frame = cap.read()
+        with _rtsp_lock:
+            _rtsp_ret   = ret
+            _rtsp_frame = frame
+        if not ret:
+            time.sleep(0.05)
+
+if _IS_RTSP:
+    threading.Thread(target=_rtsp_grabber, daemon=True).start()
+    time.sleep(0.5)  # дати час потоку отримати перший кадр
+
 while True:
-    ret, frame = cap.read()
-    if not ret:
-        break
+    if _IS_RTSP:
+        with _rtsp_lock:
+            ret   = _rtsp_ret
+            frame = _rtsp_frame.copy() if _rtsp_frame is not None else None
+        if not ret or frame is None:
+            time.sleep(0.01)
+            continue
+    else:
+        ret, frame = cap.read()
+        if not ret:
+            break
 
-    results = model(frame)
+    fh, fw = frame.shape[:2]
+    if frame_count % 60 == 0:
+        _purge_old_cache()
 
-    boxes = results[0].boxes
+    # ── YOLO на 40% кадру ─────────────────────────────────────────────────────
+    yolo_frame = cv2.resize(frame, (int(fw * YOLO_SCALE), int(fh * YOLO_SCALE)))
+    results = model(yolo_frame, verbose=False)
+    boxes   = results[0].boxes
 
     boxes_centers = []
-    names_conf = []
+    names_conf    = []
 
     for box in boxes:
-        cls = int(box.cls[0])
+        if int(box.cls[0]) != 0:
+            continue
+        # масштабуємо координати назад
+        x1c = max(0, int(box.xyxy[0][0] / YOLO_SCALE))
+        y1c = max(0, int(box.xyxy[0][1] / YOLO_SCALE))
+        x2c = min(fw, int(box.xyxy[0][2] / YOLO_SCALE))
+        y2c = min(fh, int(box.xyxy[0][3] / YOLO_SCALE))
 
-        # 0 = людина
-        if cls == 0:
-            x1, y1, x2, y2 = map(int, box.xyxy[0])
+        cx  = (x1c + x2c) // 2
+        cy  = (y1c + y2c) // 2
+        key = _pos_key(cx, cy)
 
-            # crop with bounds check (person bbox)
-            h, w = frame.shape[:2]
-            x1c, y1c = max(0, x1), max(0, y1)
-            x2c, y2c = min(w, x2), min(h, y2)
-            person_img = frame[y1c:y2c, x1c:x2c]
+        # запускаємо ArcFace у фоні якщо потрібне оновлення
+        with _pending_lock:
+            if key not in _pending_keys:
+                cached    = _person_cache.get(key)
+                need_upd  = (cached is None or time.time() - cached[6] >= CACHE_LIFE_S)
+                if need_upd:
+                    _pending_keys.add(key)
+                    # беремо ВЕСЬ bbox людини та зменшуємо до MAX_CROP_PX
+                    person_crop = frame[y1c:y2c, x1c:x2c]
+                    bh, bw      = person_crop.shape[:2]
+                    cscale      = min(1.0, MAX_CROP_PX / max(bw, bh, 1))
+                    if cscale < 1.0:
+                        person_crop = cv2.resize(
+                            person_crop,
+                            (max(1, int(bw * cscale)), max(1, int(bh * cscale)))
+                        )
+                    person_crop = person_crop.copy()
 
-            # detect face(s) inside person bbox and prefer face crops for embedding
-            face_for_emb = None
-            best_name = "Unknown"
-            best_sim = 0.0
-            try:
-                if person_img.size != 0:
-                    gray = cv2.cvtColor(person_img, cv2.COLOR_BGR2GRAY)
-                    faces = face_cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=4, minSize=(30, 30))
-                    if len(faces) > 0:
-                        # evaluate all detected faces (check cache/async results)
-                        for fx, fy, fw, fh in faces:
-                            try:
-                                crop = person_img[fy:fy+fh, fx:fx+fw]
-                            except Exception:
-                                continue
-                            # use synchronous embedding for first frames to avoid initial 'Unknown'
-                            if frame_count < WARM_FRAMES:
-                                emb = get_embedding(crop)
-                            else:
-                                emb = get_embedding_async(crop)
-                            if emb is None:
-                                # not ready yet
-                                continue
-                            if embeddings is not None:
-                                m_name, sim = match_embedding(emb)
-                                if sim > best_sim:
-                                    best_sim = sim
-                                    best_name = m_name
-                                    face_for_emb = crop
-                            else:
-                                t_name, t_conf = verify_against_templates(crop)
-                                sim = t_conf / 100.0
-                                if sim > best_sim:
-                                    best_sim = sim
-                                    best_name = t_name
-                                    face_for_emb = crop
-            except (cv2.error, ValueError) as exc:
-                print(f"Face detection error: {exc}")
+                    def _submit(crop, cx_=cx, cy_=cy,
+                                px1_=x1c, py1_=y1c, cs_=cscale, k=key):
+                        def _done(fut):
+                            with _pending_lock:
+                                _pending_keys.discard(k)
+                        fut = _person_exec.submit(
+                            _run_arcface, crop, cx_, cy_, px1_, py1_, cs_)
+                        fut.add_done_callback(_done)
+                    _submit(person_crop)
 
-            # If a ready face crop produced a match, use it. Otherwise try full person crop or fallback.
-            if face_for_emb is not None and best_name != "Unknown":
-                name = best_name
-                conf_percent = int(best_sim * 100)
-            else:
-                # try cached/async embedding for whole person crop
-                if frame_count < WARM_FRAMES:
-                    emb = get_embedding(person_img)
-                else:
-                    emb = get_embedding_async(person_img)
-                if emb is not None and embeddings is not None:
-                    match_name, sim = match_embedding(emb)
-                    name = match_name
-                    conf_percent = int(sim * 100)
-                elif embeddings is None:
-                    # no precomputed embeddings -> try template verification on whole person
-                    name, conf_percent = verify_against_templates(person_img)
-                else:
-                    # no embedding ready yet -> Unknown for now
-                    name = "Unknown"
-                    conf_percent = 0
+        name, sim, fx1, fy1, fx2, fy2 = _get_cached(cx, cy)
+        conf_percent = int(sim * 100)
+        boxes_centers.append((cx, cy, x1c, y1c, x2c, y2c))
+        names_conf.append((name, conf_percent))
 
-            cx = (x1c + x2c) // 2
-            cy = (y1c + y2c) // 2
-            boxes_centers.append((cx, cy, x1c, y1c, x2c, y2c))
-            names_conf.append((name, conf_percent))
-
-    tracked = tracker.update(boxes_centers, names_conf)
-
-    # draw
-    for tid, name, conf, x1, y1, x2, y2 in tracked:
-        # conf < 0 means embedding pending (processing)
-        if isinstance(conf, int) and conf < 0:
-            label = 'Processing...'
-            status = 'Processing'
-            color = (0, 255, 255)
+        # малюємо box навколо обличчя якщо є, інакше навколо верхньої частини bbox
+        if fx2 > fx1 and fy2 > fy1:
+            bx1, by1, bx2, by2 = fx1, fy1, fx2, fy2
         else:
-            label = f"{name} ({conf}%)" if name != 'Unknown' else 'Unknown'
-            status = 'Recognized' if name != 'Unknown' and conf >= 40 else 'Unknown'
-            color = (0, 255, 0) if status == 'Recognized' else (0, 165, 255)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
-        cv2.putText(frame, label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
-        cv2.putText(frame, f"Status: {status}", (x1, y2 + 20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 1)
+            head_h = max(60, int((y2c - y1c) * 0.45))
+            bx1, by1, bx2, by2 = x1c, y1c, x2c, min(fh, y1c + head_h)
+
+        color = (0, 220, 0) if name != 'Unknown' else (0, 140, 255)
+        label = f"{name}  {conf_percent}%" if name != 'Unknown' else "Unknown"
+        cv2.rectangle(frame, (bx1, by1), (bx2, by2), color, 2)
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.65, 2)
+        cv2.rectangle(frame, (bx1, by1 - th - 8), (bx1 + tw + 4, by1), color, -1)
+        cv2.putText(frame, label, (bx1 + 2, by1 - 4),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 0, 0), 2)
+
+    tracker.update(boxes_centers, names_conf)
 
     # FPS
     frame_count += 1

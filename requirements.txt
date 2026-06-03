@@ -14,3 +14,4 @@ gunicorn==25.1.0
 limits==5.8.0
 ordered-set==4.1.0
 cloudinary==1.44.2
+pyopenssl>=24.0.0

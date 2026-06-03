@@ -7,12 +7,13 @@ import secrets
 import signal
 import subprocess
 import sys
+import threading
 import time
 from datetime import timedelta
 
 from flask import (
     Flask, render_template, request, redirect,
-    url_for, jsonify, make_response, session,
+    url_for, jsonify, make_response, session, Response,
 )
 from functools import wraps
 from werkzeug.security import check_password_hash
@@ -57,7 +58,8 @@ app = Flask(__name__)
 app.secret_key = _flask_cfg.get('secret_key') or secrets.token_hex(32)
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=30)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024  # 64 MB upload limit
-PID_FILE = 'yolo_camera.pid'
+def _pid_file(cam_id: int = 0) -> str:
+    return f'yolo_camera_{cam_id}.pid'
 
 limiter = Limiter(
     get_remote_address,
@@ -523,11 +525,12 @@ def _get_lang() -> str:
 
 # ── Camera process helpers ────────────────────────────────────────────────────
 
-def is_camera_running() -> bool:
-    if not os.path.isfile(PID_FILE):
+def is_camera_running(cam_id: int = 0) -> bool:
+    pid_file = _pid_file(cam_id)
+    if not os.path.isfile(pid_file):
         return False
     try:
-        with open(PID_FILE, 'r') as f:
+        with open(pid_file, 'r') as f:
             pid = int(f.read().strip())
         os.kill(pid, 0)
         return True
@@ -535,11 +538,11 @@ def is_camera_running() -> bool:
         return False
 
 
-def start_camera_process(extra_args: dict | None = None) -> bool:
-    if is_camera_running():
+def start_camera_process(cam_id: int = 0, extra_args: dict | None = None) -> bool:
+    if is_camera_running(cam_id):
         return False
     try:
-        log_file = open('yolo_camera.log', 'a', encoding='utf-8')
+        log_file = open(f'yolo_camera_{cam_id}.log', 'a', encoding='utf-8')
         exe = sys.executable
         creation_flags = 0
         if os.name == 'nt':
@@ -549,7 +552,7 @@ def start_camera_process(extra_args: dict | None = None) -> bool:
             elif hasattr(subprocess, 'CREATE_NO_WINDOW'):
                 creation_flags = subprocess.CREATE_NO_WINDOW
 
-        cmd = [exe, 'yolo_camera.py']
+        cmd = [exe, 'yolo_camera.py', '--stream-id', str(cam_id), '--headless']
         if extra_args:
             for k, v in extra_args.items():
                 cmd.append(f'--{k}')
@@ -557,23 +560,24 @@ def start_camera_process(extra_args: dict | None = None) -> bool:
 
         p = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT,
                              creationflags=creation_flags)
-        with open(PID_FILE, 'w') as f:
+        with open(_pid_file(cam_id), 'w') as f:
             f.write(str(p.pid))
         return True
     except Exception as e:
         try:
-            with open('yolo_camera.log', 'a', encoding='utf-8') as lf:
+            with open(f'yolo_camera_{cam_id}.log', 'a', encoding='utf-8') as lf:
                 lf.write(f'Failed to start camera process: {e}\n')
         except Exception:
             pass
         return False
 
 
-def stop_camera_process() -> bool:
-    if not os.path.isfile(PID_FILE):
+def stop_camera_process(cam_id: int = 0) -> bool:
+    pid_file = _pid_file(cam_id)
+    if not os.path.isfile(pid_file):
         return False
     try:
-        with open(PID_FILE, 'r') as f:
+        with open(pid_file, 'r') as f:
             pid = int(f.read().strip())
         try:
             if pid == os.getpid():
@@ -581,31 +585,29 @@ def stop_camera_process() -> bool:
             try:
                 import psutil
                 p = psutil.Process(pid)
-                cmdline = ' '.join(p.cmdline()).lower()
-                if 'yolo_camera.py' not in cmdline:
-                    return False
                 p.terminate()
             except ImportError:
-                try:
-                    ps = subprocess.run([
-                        'powershell', '-NoProfile', '-Command',
-                        f'(Get-CimInstance Win32_Process -Filter "ProcessId={pid}").CommandLine'
-                    ], capture_output=True, text=True, timeout=5)
-                    cmdline = (ps.stdout or '').lower()
-                    if 'yolo_camera.py' not in cmdline:
-                        return False
-                    os.kill(pid, signal.SIGTERM)
-                except Exception:
-                    return False
+                os.kill(pid, signal.SIGTERM)
         except Exception:
             pass
     except Exception:
         pass
     try:
-        os.remove(PID_FILE)
+        os.remove(pid_file)
     except Exception:
         pass
     return True
+
+
+def get_cameras_config() -> list:
+    """Повертає список конфігурацій камер."""
+    cfg = _load_cfg()
+    cameras = cfg.get('cameras')
+    if cameras and isinstance(cameras, list):
+        return cameras
+    # backward compat: одна камера з секції 'camera'
+    cam = cfg.get('camera', {})
+    return [{'id': 0, 'name': 'Camera 1', **cam}]
 
 
 def _duplicate_warning(name: str, t: dict) -> str | None:
@@ -898,36 +900,138 @@ def index():
     if names_arr is not None:
         emb_info['exists'] = True
         emb_info['names'] = list(names_arr)
+    cameras = get_cameras_config()
+    cam_statuses = [{'id': c.get('id', i), 'name': c.get('name', f'Camera {i+1}'),
+                     'running': is_camera_running(c.get('id', i))}
+                    for i, c in enumerate(cameras)]
+    any_running = any(c['running'] for c in cam_statuses)
     resp = make_response(render_template(
-        'index.html', camera_running=is_camera_running(),
-        emb=emb_info, t=t, lang=lang))
+        'index.html', camera_running=any_running,
+        cameras=cam_statuses, emb=emb_info, t=t, lang=lang))
     if request.args.get('lang'):
         resp.set_cookie('lang', lang, max_age=60 * 60 * 24 * 365)
     return resp
 
 
+@app.route('/camera/<int:cam_id>')
+@login_required
+def camera_page(cam_id: int):
+    lang = _get_lang()
+    t = TRANSLATIONS[lang]
+    cameras = get_cameras_config()
+    cam_cfg = next((c for c in cameras if c.get('id', 0) == cam_id), None)
+    if cam_cfg is None:
+        return redirect(url_for('index', lang=lang))
+    cam = {'id': cam_id,
+           'name': cam_cfg.get('name', f'Camera {cam_id + 1}'),
+           'running': is_camera_running(cam_id)}
+    return render_template('camera.html', cam=cam, t=t, lang=lang)
+
+
+@app.route('/monitor')
+@login_required
+def monitor():
+    lang = _get_lang()
+    t = TRANSLATIONS[lang]
+    cameras_cfg = get_cameras_config()
+    cam_list = []
+    for i, c in enumerate(cameras_cfg):
+        cid = c.get('id', i)
+        cam_list.append({
+            'id': cid,
+            'name': c.get('name', f'Camera {i+1}'),
+            'running': is_camera_running(cid),
+        })
+    return render_template('monitor.html', cameras=cam_list, t=t, lang=lang)
+
+
+@app.route('/add-camera', methods=['POST'])
+@login_required
+def add_camera():
+    name     = request.form.get('name', '').strip() or 'Camera'
+    cam_type = request.form.get('cam_type', 'usb')
+    width    = int(request.form.get('width',  640))
+    height   = int(request.form.get('height', 480))
+
+    cfg     = _load_cfg()
+    cameras = cfg.get('cameras', [])
+    new_id  = (max((c.get('id', 0) for c in cameras), default=-1) + 1)
+
+    if cam_type == 'usb':
+        index = int(request.form.get('index', 0))
+        new_cam = {'id': new_id, 'name': name, 'index': index,
+                   'width': width, 'height': height, 'fps': 30, 'codec': 'AUTO'}
+    else:
+        url = request.form.get('url', '').strip()
+        new_cam = {'id': new_id, 'name': name, 'index': url,
+                   'width': width, 'height': height, 'fps': 30}
+
+    cameras.append(new_cam)
+    cfg['cameras'] = cameras
+    _save_cfg(cfg)
+    return redirect(url_for('monitor', lang=_get_lang()))
+
+
+@app.route('/test-camera', methods=['POST'])
+@login_required
+def test_camera_connection():
+    data   = request.get_json(silent=True) or {}
+    source = data.get('source', 0)
+    try:
+        import cv2 as _cv2
+        src = int(source) if str(source).isdigit() else source
+        cap = _cv2.VideoCapture(src)
+        ret, _ = cap.read()
+        cap.release()
+        if ret:
+            return jsonify({'ok': True,  'msg': 'Camera connected successfully!'})
+        return jsonify({'ok': False, 'msg': 'Camera found but returned no frames'})
+    except Exception as e:
+        return jsonify({'ok': False, 'msg': str(e)})
+
+
+@app.route('/delete-camera/<int:cam_id>', methods=['POST'])
+@login_required
+def delete_camera(cam_id: int):
+    stop_camera_process(cam_id)
+    cfg = _load_cfg()
+    cams = cfg.get('cameras', [])
+    cfg['cameras'] = [c for c in cams if c.get('id') != cam_id]
+    _save_cfg(cfg)
+    lang = _get_lang()
+    return redirect(url_for('monitor', lang=lang))
+
+
+
+
 @app.route('/start_camera', methods=['POST'])
 @login_required
 def start_camera():
-    cfg = _load_cfg()
-    cam = cfg.get('camera', {})
-    extra: dict = {}
-    for key in ('width', 'height', 'fps', 'index'):
-        val = cam.get(key)
-        if val is not None:
-            extra[key] = val
-    codec = cam.get('codec', 'AUTO')
-    if codec and codec.upper() != 'AUTO':
-        extra['codec'] = codec
-    start_camera_process(extra_args=extra or None)
+    cam_id = int(request.form.get('cam_id', 0))
+    cameras = get_cameras_config()
+    cam = next((c for c in cameras if c.get('id', 0) == cam_id), cameras[0] if cameras else {})
     lang = _get_lang()
-    return redirect(url_for('index', lang=lang))
+    index_val = cam.get('index', cam_id)
+    extra: dict = {'index': str(index_val)}  # str: supports both numeric index and RTSP URL
+    # skip width/height/fps for network cameras — they don't support CAP_PROP
+    is_network = isinstance(index_val, str) and not str(index_val).isdigit()
+    if not is_network:
+        for key in ('width', 'height', 'fps'):
+            val = cam.get(key)
+            if val is not None:
+                extra[key] = val
+        codec = cam.get('codec', 'AUTO')
+        if codec and codec.upper() != 'AUTO':
+            extra['codec'] = codec
+    start_camera_process(cam_id=cam_id, extra_args=extra)
+    return redirect(url_for('monitor', lang=lang))
 
 
 @app.route('/stop_camera', methods=['POST'])
 @login_required
 def stop_camera():
-    stop_camera_process()
+    cam_id = int(request.form.get('cam_id', 0))
+    stop_camera_process(cam_id=cam_id)
     lang = _get_lang()
     return redirect(url_for('index', lang=lang))
 
@@ -1224,34 +1328,91 @@ def rebuild_embeddings():
 @app.route('/camera_status')
 @login_required
 def camera_status():
-    return jsonify({'running': is_camera_running()})
+    cameras = get_cameras_config()
+    statuses = [{'id': c.get('id', i), 'running': is_camera_running(c.get('id', i))}
+                for i, c in enumerate(cameras)]
+    # backward compat: single camera check
+    any_running = any(s['running'] for s in statuses)
+    return jsonify({'running': any_running, 'cameras': statuses})
 
+
+_STREAM_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            'static', 'stream', 'latest.jpg')
+_PLACEHOLDER  = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                             'static', 'img', 'face_icon.png')
+
+def _mjpeg_generate():
+    import time as _time
+    while True:
+        try:
+            path = _STREAM_FILE if os.path.isfile(_STREAM_FILE) else _PLACEHOLDER
+            with open(path, 'rb') as f:
+                frame = f.read()
+            yield (b'--frame\r\n'
+                   b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+        except Exception:
+            pass
+        _time.sleep(0.05)
+
+@app.route('/snapshot/<int:cam_id>')
+@login_required
+def snapshot(cam_id: int = 0):
+    """Single JPEG frame — used by JS polling instead of MJPEG stream."""
+    base = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(base, 'static', 'stream', f'cam{cam_id}.jpg')
+    if not os.path.isfile(path):
+        path = os.path.join(base, 'static', 'img', 'face_icon.png')
+    try:
+        with open(path, 'rb') as f:
+            data = f.read()
+        return Response(data, mimetype='image/jpeg',
+                        headers={'Cache-Control': 'no-store'})
+    except Exception:
+        return '', 204
+
+
+_stream_sems: dict = {}   # cam_id → Semaphore(max 3 viewers)
+_stream_sem_lock = threading.Lock()
+
+def _get_stream_sem(cam_id: int) -> threading.Semaphore:
+    with _stream_sem_lock:
+        if cam_id not in _stream_sems:
+            _stream_sems[cam_id] = threading.Semaphore(3)
+        return _stream_sems[cam_id]
 
 @app.route('/video_feed')
+@app.route('/video_feed/<int:cam_id>')
 @login_required
-def video_feed():
-    """MJPEG stream — reads latest annotated frame written by yolo_camera.py."""
-    import time as _time
+def video_feed(cam_id: int = 0):
+    """MJPEG stream — max 3 viewers per camera, auto-closes after 10 min."""
+    sem = _get_stream_sem(cam_id)
+    if not sem.acquire(blocking=False):
+        return 'Too many viewers', 429
 
-    _STREAM_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                'static', 'stream', 'latest.jpg')
-    _PLACEHOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                'static', 'img', 'face_icon.png')
+    base        = os.path.dirname(os.path.abspath(__file__))
+    stream_file = os.path.join(base, 'static', 'stream', f'cam{cam_id}.jpg')
+    placeholder = os.path.join(base, 'static', 'img', 'face_icon.png')
 
-    def _generate():
-        while True:
-            path = _STREAM_FILE if os.path.isfile(_STREAM_FILE) else _PLACEHOLDER
-            try:
-                with open(path, 'rb') as f:
-                    frame = f.read()
-                yield (b'--frame\r\n'
-                       b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
-            except Exception:
-                pass
-            _time.sleep(0.04)   # ~25 FPS max
+    def _gen():
+        try:
+            deadline = time.time() + 600   # 10 хвилин максимум
+            while time.time() < deadline:
+                try:
+                    path = stream_file if os.path.isfile(stream_file) else placeholder
+                    with open(path, 'rb') as f:
+                        frame = f.read()
+                    yield (b'--frame\r\nContent-Type: image/jpeg\r\n\r\n'
+                           + frame + b'\r\n')
+                except Exception:
+                    pass
+                time.sleep(0.04)   # ~25 fps
+        finally:
+            sem.release()
 
-    return Response(_generate(),
-                    mimetype='multipart/x-mixed-replace; boundary=frame')
+    return Response(_gen(),
+                    mimetype='multipart/x-mixed-replace; boundary=frame',
+                    headers={'Cache-Control': 'no-cache',
+                             'X-Accel-Buffering': 'no'})
 
 
 @app.route('/embeddings')
@@ -1339,7 +1500,10 @@ def person_photos(name: str):
                 stem, ext = os.path.splitext(fn)
                 if ext.lower() not in _ALLOWED_IMG:
                     continue
-                if any(stem == p or stem.startswith(p + '_') or stem.startswith(p.rstrip('_') + '_')
+                if any(stem == p
+                       or stem.startswith(p + '_')
+                       or stem.startswith(p.rstrip('_') + '_')
+                       or (stem.startswith(p) and stem[len(p):].lstrip('_').isdigit())
                        for p in prefixes):
                     photos.append({'fn': fn, 'url': f'/faces-img/{fn}'})
                     seen.add(fn)
@@ -1672,12 +1836,38 @@ def internal_error(e):
     return render_template('500.html', t=t, lang=lang), 500
 
 
+def _autostart_cameras():
+    """Автоматично запускає камери які були активні до останнього рестарту."""
+    cameras = get_cameras_config()
+    for cam in cameras:
+        cam_id = cam.get('id', 0)
+        pid_file = _pid_file(cam_id)
+        # Якщо pid-файл існує але процес мертвий — значить камера була запущена
+        if os.path.isfile(pid_file) and not is_camera_running(cam_id):
+            index_val = cam.get('index', cam_id)
+            extra: dict = {'index': str(index_val)}
+            is_network = isinstance(index_val, str) and not str(index_val).isdigit()
+            if not is_network:
+                for key in ('width', 'height', 'fps'):
+                    val = cam.get(key)
+                    if val is not None:
+                        extra[key] = val
+            start_camera_process(cam_id=cam_id, extra_args=extra)
+
+
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument('--https', action='store_true',
-                        help='Run with a self-signed TLS certificate (requires pyopenssl)')
     parser.add_argument('--port', type=int, default=5000)
     args = parser.parse_args()
-    ssl_ctx = 'adhoc' if args.https else None
-    app.run(host='0.0.0.0', port=args.port, debug=True, ssl_context=ssl_ctx)
+    base = os.path.dirname(os.path.abspath(__file__))
+    cert = os.path.join(base, 'cert.pem')
+    key  = os.path.join(base, 'key.pem')
+    _autostart_cameras()
+    from waitress import serve
+    import socket as _s
+    ip = _s.gethostbyname(_s.gethostname())
+    print(f' * Running on http://0.0.0.0:{args.port}')
+    print(f' * Running on http://{ip}:{args.port}')
+    serve(app, host='0.0.0.0', port=args.port, threads=16,
+          channel_timeout=120, cleanup_interval=30)
