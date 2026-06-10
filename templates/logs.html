@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html>
   <head>
     <meta charset="utf-8">
@@ -24,11 +24,8 @@
             <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
               <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
             </a></li>
-            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
-              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
-            </a></li>
             <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
-              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+              <i class="bi bi-display"></i> {{ t.enroll_title }}
             </a></li>
             <li class="nav-item"><a class="nav-link active" href="/logs?lang={{ lang }}">
               <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
@@ -38,6 +35,9 @@
             </a></li>
             <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
               <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link fw-semibold text-primary" href="/monitor?lang={{ lang }}">
+              <i class="bi bi-grid-3x3-gap-fill"></i> Monitor
             </a></li>
           </ul>
           <div class="d-flex align-items-center gap-2">
@@ -73,11 +73,13 @@
       <form method="get" action="/logs" class="row g-2 mb-3" id="filterForm">
         <input type="hidden" name="lang" value="{{ lang }}">
         <div class="col-md-3">
+          <label class="form-label small text-muted mb-1 d-block">&nbsp;</label>
           <input id="searchInput" class="form-control" name="q"
                  placeholder="🔍 {{ t.log_search }}" value="{{ request.args.get('q', '') }}"
                  oninput="filterLogs()">
         </div>
         <div class="col-md-2">
+          <label class="form-label small text-muted mb-1 d-block">&nbsp;</label>
           <select id="nameFilter" class="form-select" name="name" onchange="filterLogs()">
             <option value="">{{ t.log_all_persons }}</option>
             {% for n in names %}
@@ -86,16 +88,19 @@
           </select>
         </div>
         <div class="col-md-2">
+          <label class="form-label small text-muted mb-1 ms-2">{{ t.log_date_from }}</label>
           <input type="date" name="date_from" class="form-control"
                  value="{{ date_from }}" placeholder="{{ t.log_date_from }}"
                  onchange="document.getElementById('filterForm').submit()">
         </div>
         <div class="col-md-2">
+          <label class="form-label small text-muted mb-1 ms-2">{{ t.log_date_to }}</label>
           <input type="date" name="date_to" class="form-control"
                  value="{{ date_to }}" placeholder="{{ t.log_date_to }}"
                  onchange="document.getElementById('filterForm').submit()">
         </div>
         <div class="col-md-2">
+          <label class="form-label small text-muted mb-1 d-block">&nbsp;</label>
           <a href="/logs?lang={{ lang }}" class="btn btn-outline-secondary w-100">✕ Clear</a>
         </div>
       </form>
@@ -126,14 +131,24 @@
                     </td>
                     <td class="log-event">
                       {% set ev = parts[2] if parts|length > 2 else '' %}
+                      {% set ev_display = ev %}
+                      {% if lang == 'uk' %}
+                        {% if ev == 'Entered' %}
+                          {% set ev_display = 'Увійшов' %}
+                        {% elif ev.startswith('Left (duration ') %}
+                          {% set ev_display = 'Вийшов' %}
+                        {% endif %}
+                      {% elif ev.startswith('Left (duration ') %}
+                        {% set ev_display = 'Left' %}
+                      {% endif %}
                       {% if 'Entered' in ev %}
-                        <span class="badge bg-success">{{ ev }}</span>
+                        <span class="badge bg-success">{{ ev_display }}</span>
                       {% elif 'Left' in ev %}
-                        <span class="badge bg-secondary">{{ ev }}</span>
+                        <span class="badge bg-secondary">{{ ev_display }}</span>
                       {% elif 'ALERT' in ev or is_alert %}
-                        <span class="badge bg-danger">{{ ev }}</span>
+                        <span class="badge bg-danger">{{ ev_display }}</span>
                       {% else %}
-                        {{ ev }}
+                        {{ ev_display }}
                       {% endif %}
                     </td>
                   </tr>

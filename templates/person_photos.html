@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="{{ lang }}">
   <head>
     <meta charset="utf-8">
@@ -26,11 +26,8 @@
             <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
               <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
             </a></li>
-            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
-              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
-            </a></li>
             <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
-              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+              <i class="bi bi-display"></i> {{ t.enroll_title }}
             </a></li>
             <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
               <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
@@ -40,6 +37,9 @@
             </a></li>
             <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
               <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link fw-semibold text-primary" href="/monitor?lang={{ lang }}">
+              <i class="bi bi-grid-3x3-gap-fill"></i> Monitor
             </a></li>
           </ul>
           <div class="d-flex align-items-center gap-2">
@@ -122,9 +122,9 @@
           <div class="card-body text-center py-5">
             <i class="bi bi-image fs-1 d-block mb-2 text-muted opacity-40"></i>
             <p class="text-muted mb-3">{{ t.photos_empty }}</p>
-            <a href="/upload_photos?lang={{ lang }}" class="btn btn-primary btn-sm">
-              <i class="bi bi-cloud-upload me-1"></i>{{ t.nav_upload }}
-            </a>
+            <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
+              <i class="bi bi-display"></i> {{ t.enroll_title }}
+            </a></li>
           </div>
         </div>
       {% endif %}

@@ -12,6 +12,23 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from utils.embeddings import parse_deepface_rep, save_embeddings
 
 
+def _load_embedding_config() -> Tuple[str, str]:
+    """Reads model_name/detector_backend from config.yaml so enrollment
+    matches the backend used for live recognition in yolo_camera.py."""
+    cfg_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.yaml")
+    try:
+        import yaml
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            cfg = yaml.safe_load(f) or {}
+        emb_cfg = cfg.get("embedding", {})
+        return emb_cfg.get("model_name", "ArcFace"), emb_cfg.get("detector_backend", "opencv")
+    except Exception:
+        return "ArcFace", "opencv"
+
+
+MODEL_NAME, DETECTOR_BACKEND = _load_embedding_config()
+
+
 def gather_images_from_dataset(dataset_dir: str) -> List[Tuple[str, str]]:
     items: List[Tuple[str, str]] = []
     for root, _dirs, files in os.walk(dataset_dir):
@@ -22,7 +39,7 @@ def gather_images_from_dataset(dataset_dir: str) -> List[Tuple[str, str]]:
             path = os.path.join(root, fn)
             if rel in ('.', './'):
                 base = os.path.splitext(fn)[0]
-                name = re.sub(r"\d+$", "", base).strip()
+                name = re.sub(r"_?\d+$", "", base).strip()
             else:
                 name = os.path.basename(rel)
             items.append((path, name))
@@ -42,7 +59,7 @@ def build_embeddings(source_dirs: List[str], out_file: str) -> bool:
         for path, name in items:
             try:
                 print(f"Processing {path} -> {name}")
-                rep = DeepFace.represent(img_path=path, enforce_detection=False, model_name='ArcFace', detector_backend='opencv')
+                rep = DeepFace.represent(img_path=path, enforce_detection=False, model_name=MODEL_NAME, detector_backend=DETECTOR_BACKEND)
                 vec = parse_deepface_rep(rep)
                 if vec is None:
                     print(f"  -> no embedding for {path} (type={type(rep)})")

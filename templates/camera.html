@@ -108,7 +108,7 @@
     <!-- Video -->
     <div class="video-panel" id="videoPanel">
       {% if cam.running %}
-        <img id="videoFeed" src="/video_feed/{{ cam.id }}" alt="Live">
+        <img id="videoFeed" src="/snapshot/{{ cam.id }}" alt="Live">
       {% else %}
         <div class="offline-box" id="offlineBox">
           <i class="bi bi-camera-video-off" style="font-size:3.5rem;"></i>
@@ -157,14 +157,18 @@
   <script>
     const CAM_ID = {{ cam.id }};
 
-    // MJPEG streams itself — just reconnect if stalled
+    // Кожен кадр — окремий незалежний запит до /snapshot, без довготривалого
+    // MJPEG-з'єднання, яке може "тихо" зависнути. Невдалий кадр просто
+    // пропускається — наступний прийде вже за ~200 мс, самовідновлення без
+    // участі адміністратора чи перезаходу на сторінку.
     let feed = document.getElementById('videoFeed');
-    function checkFeed() {
-      if (feed && feed.naturalWidth === 0) {
-        feed.src = '/video_feed/' + CAM_ID + '?' + Date.now();
-      }
+    function refreshFeed() {
+      if (!feed) return;
+      const next = new Image();
+      next.onload = () => { feed.src = next.src; };
+      next.src = '/snapshot/' + CAM_ID + '?' + Date.now();
     }
-    setInterval(checkFeed, 5000);
+    setInterval(refreshFeed, 200);
 
     // Poll status every 3s
     function pollStatus() {
@@ -187,7 +191,6 @@
           if (running && !feed) {
             panel.innerHTML = '<img id="videoFeed" src="/snapshot/' + CAM_ID + '" alt="Live">';
             feed = document.getElementById('videoFeed');
-            setInterval(refreshFeed, 500);
           } else if (!running && feed) {
             feed = null;
             panel.innerHTML = '<div class="offline-box"><i class="bi bi-camera-video-off" style="font-size:3.5rem;"></i><div>Camera stopped</div></div>';

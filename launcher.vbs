@@ -12,24 +12,7 @@ WScript.Sleep 1000
 oShell.Run Chr(34) & pythonExe & Chr(34) & " " & Chr(34) & appScript & Chr(34), 0, False
 WScript.Sleep 3000
 
-' Detect LAN IP automatically (avoid 127.x loopback)
-Dim sIP : sIP = ""
-Set objWMI = GetObject("winmgmts:\\.\root\cimv2")
-Set colNIC = objWMI.ExecQuery("Select IPAddress from Win32_NetworkAdapterConfiguration Where IPEnabled = True")
-For Each nic In colNIC
-    For Each addr In nic.IPAddress
-        If InStr(addr, ".") > 0 And Left(addr, 4) <> "127." Then
-            sIP = addr
-            Exit For
-        End If
-    Next
-    If sIP <> "" Then Exit For
-Next
-
-' Fallback to 127.0.0.1 if no LAN IP found
-If sIP = "" Then sIP = "127.0.0.1"
-
-Dim url : url = "http://" & sIP & ":5000"
+Dim url : url = "http://127.0.0.1:5000"
 
 Dim browsers(3)
 browsers(0) = "chrome.exe"

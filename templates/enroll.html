@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="{{ lang }}">
   <head>
     <meta charset="utf-8">
@@ -8,7 +8,40 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link rel="icon" href="/static/img/face_icon.png">
     <link rel="stylesheet" href="/static/css/styles.css">
-    <style>body { background: #f3f5f9; }</style>
+    <style>
+      body { background: #f3f5f9; }
+      .enroll-card {
+        border: none;
+        border-radius: 16px;
+        box-shadow: 0 2px 12px rgba(0,0,0,.08);
+      }
+      .name-wrap { position: relative; }
+      .name-dropdown {
+        position: absolute;
+        top: 100%; left: 0; right: 0;
+        z-index: 1000;
+        background: #fff;
+        border: 1px solid #dee2e6;
+        border-top: none;
+        border-radius: 0 0 10px 10px;
+        box-shadow: 0 4px 16px rgba(0,0,0,.10);
+        max-height: 220px;
+        overflow-y: auto;
+        display: none;
+      }
+      .name-dropdown .nd-item {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: .5rem 1rem; cursor: pointer; font-size: .9rem; gap: .5rem;
+        border: none; background: none; width: 100%; text-align: left;
+      }
+      .name-dropdown .nd-item:hover,
+      .name-dropdown .nd-item.active { background: #f0f4ff; }
+      .name-dropdown .nd-item .badge { font-size: .68rem; }
+      .section-label {
+        font-size: .7rem; font-weight: 700; letter-spacing: .06em;
+        text-transform: uppercase; color: #6c757d; margin-bottom: .5rem;
+      }
+    </style>
   </head>
   <body>
 
@@ -24,13 +57,10 @@
         <div class="collapse navbar-collapse" id="navbarMain">
           <ul class="navbar-nav me-auto">
             <li class="nav-item"><a class="nav-link active" href="/enroll?lang={{ lang }}">
-              <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
-            </a></li>
-            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
-              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
+              <i class="bi bi-display"></i> {{ t.nav_enroll }}
             </a></li>
             <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
-              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+              <i class="bi bi-display"></i> {{ t.enroll_title }}
             </a></li>
             <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
               <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
@@ -40,6 +70,9 @@
             </a></li>
             <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
               <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link fw-semibold text-primary" href="/monitor?lang={{ lang }}">
+              <i class="bi bi-grid-3x3-gap-fill"></i> Monitor
             </a></li>
           </ul>
           <div class="d-flex align-items-center gap-2 mt-2 mt-lg-0">
@@ -55,12 +88,13 @@
 
     <div class="container py-4">
       <div class="row justify-content-center">
-        <div class="col-md-6 col-lg-5">
+        <div class="col-md-7 col-lg-6">
 
+          <!-- Page header -->
           <div class="d-flex align-items-center gap-3 mb-4">
             <div class="d-inline-flex align-items-center justify-content-center rounded-circle"
                  style="width:52px;height:52px;background:rgba(75,108,183,.12);flex-shrink:0;">
-              <i class="bi bi-person-bounding-box text-primary" style="font-size:1.5rem;"></i>
+              <i class="bi bi-display-fill text-primary" style="font-size:1.5rem;"></i>
             </div>
             <div>
               <h2 class="h4 fw-bold mb-0">{{ t.nav_enroll }}</h2>
@@ -68,38 +102,45 @@
             </div>
           </div>
 
+          <!-- Alerts -->
           {% if error %}
-            <div class="alert alert-danger d-flex align-items-center gap-2 rounded-3 shadow-sm mb-3" role="alert">
+            <div class="alert alert-danger d-flex align-items-center gap-2 rounded-3 shadow-sm mb-3">
               <i class="bi bi-exclamation-triangle-fill flex-shrink-0"></i>
               <div>{{ error }}</div>
             </div>
           {% endif %}
           {% if duplicate_warning %}
-            <div class="alert alert-warning d-flex align-items-center gap-2 rounded-3 shadow-sm mb-3" role="alert">
+            <div class="alert alert-warning d-flex align-items-center gap-2 rounded-3 shadow-sm mb-3">
               <i class="bi bi-exclamation-circle-fill flex-shrink-0"></i>
               <div>{{ duplicate_warning }}</div>
             </div>
           {% endif %}
 
-          <div class="card border-0 shadow-sm" style="border-radius:16px;">
+          <div class="enroll-card card">
             <div class="card-body p-4">
-              <form method="post" novalidate>
+              <form method="post" novalidate id="enrollForm">
+                <input type="hidden" name="name" id="nameHidden">
+
+                <!-- Name autocomplete -->
                 <div class="mb-4">
-                  <label class="form-label fw-semibold" for="nameInput">
-                    <i class="bi bi-person me-1 text-primary"></i>{{ t.label_name }}
-                  </label>
-                  <input id="nameInput"
-                         class="form-control form-control-lg {% if error %}is-invalid{% endif %}"
-                         name="name"
-                         value="{{ form_name or '' }}"
-                         placeholder="{{ t.name_placeholder }}"
-                         autofocus required>
-                  {% if error %}
-                    <div class="invalid-feedback">{{ error }}</div>
-                  {% endif %}
+                  <div class="section-label">
+                    <i class="bi bi-person me-1"></i>{{ t.label_name }}
+                  </div>
+                  <div class="name-wrap">
+                    <input id="nameInput"
+                           class="form-control form-control-lg {% if error %}is-invalid{% endif %}"
+                           type="text"
+                           value="{{ form_name or '' }}"
+                           placeholder="{{ t.search_person }}"
+                           autocomplete="off"
+                           autofocus>
+                    <div id="nameDropdown" class="name-dropdown"></div>
+                  </div>
+                  <div class="form-text mt-1" id="nameStatus"></div>
                 </div>
+
                 <div class="d-grid gap-2">
-                  <button class="btn btn-primary btn-lg" type="submit">
+                  <button class="btn btn-primary btn-lg" type="submit" id="submitBtn">
                     <i class="bi bi-camera-video me-2"></i>{{ t.start_enrollment }}
                   </button>
                   <a class="btn btn-outline-secondary" href="/?lang={{ lang }}">
@@ -110,6 +151,7 @@
             </div>
           </div>
 
+          <!-- Tips -->
           <div class="card border-0 mt-3" style="background:#f0f4ff;border-radius:12px;">
             <div class="card-body py-3 px-4">
               <p class="small fw-semibold mb-2 text-primary">
@@ -128,5 +170,102 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      const EXISTING_NAMES = {{ existing_names | default([]) | tojson }};
+      const BADGE_NEW      = "{{ t.new_person_badge }}";
+
+      const nameInput    = document.getElementById('nameInput');
+      const nameDropdown = document.getElementById('nameDropdown');
+      const nameStatus   = document.getElementById('nameStatus');
+      let activeIdx = -1;
+
+      function renderDropdown(q) {
+        const filtered = q
+          ? EXISTING_NAMES.filter(n => n.toLowerCase().includes(q.toLowerCase()))
+          : EXISTING_NAMES.slice(0, 20);
+        if (!filtered.length && !q) { nameDropdown.style.display = 'none'; return; }
+
+        let html = filtered.map(n => `
+          <button type="button" class="nd-item" data-name="${n}" onmousedown="pickName('${n}')">
+            <span>${highlight(n, q)}</span>
+          </button>`).join('');
+
+        if (q && !EXISTING_NAMES.includes(q)) {
+          html += `<button type="button" class="nd-item" style="border-top:1px solid #eee;"
+                           data-name="${q}" onmousedown="pickName('${q}')">
+                     <span>${q}</span>
+                     <span class="badge bg-primary">${BADGE_NEW}</span>
+                   </button>`;
+        }
+
+        nameDropdown.innerHTML = html;
+        nameDropdown.style.display = html ? 'block' : 'none';
+        activeIdx = -1;
+      }
+
+      function highlight(name, q) {
+        if (!q) return name;
+        const i = name.toLowerCase().indexOf(q.toLowerCase());
+        if (i < 0) return name;
+        return name.slice(0, i)
+          + '<strong>' + name.slice(i, i + q.length) + '</strong>'
+          + name.slice(i + q.length);
+      }
+
+      function pickName(n) {
+        nameInput.value = n;
+        nameDropdown.style.display = 'none';
+        updateNameStatus(n);
+      }
+
+      function updateNameStatus(val) {
+        if (!val) { nameStatus.innerHTML = ''; return; }
+        const exists = EXISTING_NAMES.includes(val);
+        nameStatus.innerHTML = exists
+          ? '<i class="bi bi-person-check text-success me-1"></i><span class="text-success">' + val + '</span>'
+          : '<i class="bi bi-person-plus text-primary me-1"></i><span class="text-primary">' + val + ' — ' + BADGE_NEW + '</span>';
+      }
+
+      nameInput.addEventListener('focus', () => renderDropdown(nameInput.value));
+      nameInput.addEventListener('input', () => { renderDropdown(nameInput.value); updateNameStatus(nameInput.value); });
+      nameInput.addEventListener('keydown', (e) => {
+        const items = nameDropdown.querySelectorAll('.nd-item');
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          activeIdx = Math.min(activeIdx + 1, items.length - 1);
+          items.forEach((el, i) => el.classList.toggle('active', i === activeIdx));
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          activeIdx = Math.max(activeIdx - 1, -1);
+          items.forEach((el, i) => el.classList.toggle('active', i === activeIdx));
+        } else if (e.key === 'Enter' && activeIdx >= 0) {
+          e.preventDefault();
+          pickName(items[activeIdx].dataset.name);
+        } else if (e.key === 'Escape') {
+          nameDropdown.style.display = 'none';
+        }
+      });
+      document.addEventListener('click', (e) => {
+        if (!nameInput.contains(e.target) && !nameDropdown.contains(e.target))
+          nameDropdown.style.display = 'none';
+      });
+
+      if (nameInput.value) updateNameStatus(nameInput.value);
+
+      document.getElementById('enrollForm').addEventListener('submit', function(e) {
+        const val = nameInput.value.trim();
+        if (!val) {
+          e.preventDefault();
+          nameInput.classList.add('is-invalid');
+          nameInput.focus();
+          return;
+        }
+        nameInput.classList.remove('is-invalid');
+        document.getElementById('nameHidden').value = val;
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>{{ t.start_enrollment }}…';
+      });
+    </script>
   </body>
 </html>

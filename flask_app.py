@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import io
 import os
+import re
 import secrets
 import signal
 import subprocess
@@ -58,6 +59,7 @@ app = Flask(__name__)
 app.secret_key = _flask_cfg.get('secret_key') or secrets.token_hex(32)
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(minutes=30)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024 * 1024  # 64 MB upload limit
+app.config['TEMPLATES_AUTO_RELOAD'] = True
 def _pid_file(cam_id: int = 0) -> str:
     return f'yolo_camera_{cam_id}.pid'
 
@@ -103,6 +105,18 @@ def _reload_auth_globals() -> None:
     AUTH_PASSWORD_HASH = a.get('password_hash', '')
     TOTP_ENABLED       = bool(a.get('totp_enabled', False))
     TOTP_SECRET        = a.get('totp_secret', '') or ''
+
+
+def _settings_ctx(cfg: dict) -> dict:
+    sec = cfg.get('security', {})
+    return dict(
+        cam=cfg.get('camera', {}),
+        rec=cfg.get('recognition', {}),
+        webhook_url=cfg.get('notifications', {}).get('webhook_url', ''),
+        blacklist_str=', '.join(sec.get('blacklist', [])),
+        totp_enabled=TOTP_ENABLED,
+        username=AUTH_USERNAME,
+    )
 
 
 # ── Translations ──────────────────────────────────────────────────────────────
@@ -229,6 +243,13 @@ TRANSLATIONS = {
         'password_wrong_current': 'Current password is incorrect.',
         'password_mismatch': 'New passwords do not match.',
         'password_too_short': 'Password must be at least 8 characters.',
+        # Change username
+        'change_username': 'Change username',
+        'current_username': 'Current username',
+        'new_username': 'New username',
+        'username_changed': 'Username changed successfully.',
+        'username_too_short': 'Username must be at least 3 characters.',
+        'username_invalid': 'Username can only contain letters, digits, dots, underscores and hyphens.',
         # Upload photos
         'nav_upload': 'Upload photos',
         'upload_title': 'Upload photos',
@@ -256,13 +277,16 @@ TRANSLATIONS = {
         'sync_reload': 'Reload the page to see them from Cloudinary.',
         'sync_reload_btn': 'Reload',
         # Analytics
-        'stat_total': 'Total events',
+        'stat_total': 'Total identifications',
         'stat_persons': 'Unique persons',
         'stat_busiest': 'Busiest day',
         'stat_frequent': 'Most frequent',
-        'chart_per_day': 'Events per day (last 30 days)',
+        'chart_per_day': 'Identifications per day (last 30 days)',
         'chart_event_types': 'Event types',
-        'chart_per_person': 'Events per person',
+        'chart_per_person': 'Identifications per person',
+        'chart_label_identifications': 'Identifications',
+        'event_entered': 'Entered',
+        'event_left': 'Left',
         'no_log_data': 'No log data yet. Start the camera to begin recording.',
         'chart_peak_hours': 'Activity by hour of day',
         'chart_avg_duration': 'Average visit duration',
@@ -292,6 +316,12 @@ TRANSLATIONS = {
         'upload_drop_choose': 'choose files',
         'upload_files_selected': 'file(s) selected',
         'upload_existing_hint': 'Or pick an existing person',
+        'enroll_title': 'Add photos',
+        'enroll_hint': 'Select an existing person or type a new name, then choose a method below.',
+        'search_person': 'Search or add a person…',
+        'tab_upload': 'Upload files',
+        'tab_camera': 'Capture from camera',
+        'new_person_badge': 'New',
         # 2FA
         '2fa_status_on': '2FA is enabled',
         '2fa_status_off': '2FA is disabled',
@@ -432,6 +462,13 @@ TRANSLATIONS = {
         'password_wrong_current': 'Поточний пароль невірний.',
         'password_mismatch': 'Новий пароль та підтвердження не збігаються.',
         'password_too_short': 'Пароль має бути не менше 8 символів.',
+        # Change username
+        'change_username': 'Змінити логін',
+        'current_username': 'Поточний логін',
+        'new_username': 'Новий логін',
+        'username_changed': 'Логін успішно змінено.',
+        'username_too_short': 'Логін має бути не менше 3 символів.',
+        'username_invalid': 'Логін може містити лише латинські літери, цифри, крапки, дефіси та підкреслення.',
         # Upload photos
         'nav_upload': 'Завантажити фото',
         'upload_title': 'Завантаження фото',
@@ -459,13 +496,16 @@ TRANSLATIONS = {
         'sync_reload': 'Перезавантажте сторінку щоб побачити їх з Cloudinary.',
         'sync_reload_btn': 'Оновити',
         # Analytics
-        'stat_total': 'Всього подій',
+        'stat_total': 'Всього ідентифікацій',
         'stat_persons': 'Унікальних осіб',
         'stat_busiest': 'Найактивніший день',
         'stat_frequent': 'Найчастіший',
-        'chart_per_day': 'Події за день (останні 30 днів)',
+        'chart_per_day': 'Ідентифікації за день (останні 30 днів)',
         'chart_event_types': 'Типи подій',
-        'chart_per_person': 'Подій на особу',
+        'chart_per_person': 'Ідентифікацій на особу',
+        'chart_label_identifications': 'Ідентифікації',
+        'event_entered': 'Увійшов',
+        'event_left': 'Вийшов',
         'no_log_data': 'Записів ще немає. Запустіть камеру для початку запису.',
         'chart_peak_hours': 'Активність по годинах доби',
         'chart_avg_duration': 'Середня тривалість відвідування',
@@ -495,6 +535,12 @@ TRANSLATIONS = {
         'upload_drop_choose': 'оберіть файли',
         'upload_files_selected': 'файл(ів) обрано',
         'upload_existing_hint': 'Або оберіть існуючу особу',
+        'enroll_title': 'Додавання фото',
+        'enroll_hint': 'Оберіть існуючу особу або введіть нове ім\'я, потім оберіть метод нижче.',
+        'search_person': 'Пошук або нова особа…',
+        'tab_upload': 'Завантажити файли',
+        'tab_camera': 'Зйомка з камери',
+        'new_person_badge': 'Нова',
         # 2FA
         '2fa_status_on': '2FA увімкнено',
         '2fa_status_off': '2FA вимкнено',
@@ -819,7 +865,8 @@ def settings():
                            webhook_url=notif_cfg.get('webhook_url', ''),
                            blacklist_str=blacklist_str,
                            cloud=cloud_cfg, cloud_connected=cloud_ok(),
-                           saved=saved, totp_enabled=TOTP_ENABLED)
+                           saved=saved, totp_enabled=TOTP_ENABLED,
+                           username=AUTH_USERNAME)
 
 
 @app.route('/settings/test_cloud')
@@ -863,16 +910,6 @@ def change_password():
     elif len(new_pw) < 8:
         error = t['password_too_short']
 
-    def _settings_ctx(cfg: dict) -> dict:
-        sec = cfg.get('security', {})
-        return dict(
-            cam=cfg.get('camera', {}),
-            rec=cfg.get('recognition', {}),
-            webhook_url=cfg.get('notifications', {}).get('webhook_url', ''),
-            blacklist_str=', '.join(sec.get('blacklist', [])),
-            totp_enabled=TOTP_ENABLED,
-        )
-
     if error:
         cfg = _load_cfg()
         return render_template('settings.html', t=t, lang=lang, saved=False,
@@ -886,6 +923,37 @@ def change_password():
     cfg2 = _load_cfg()
     return render_template('settings.html', t=t, lang=lang, saved=False,
                            pw_saved=True, **_settings_ctx(cfg2))
+
+
+@app.route('/change_username', methods=['POST'])
+@login_required
+def change_username():
+    lang = _get_lang()
+    t = TRANSLATIONS[lang]
+    current_pw  = request.form.get('current_password', '')
+    new_username = request.form.get('new_username', '').strip()
+
+    error = None
+    if not (AUTH_PASSWORD_HASH and check_password_hash(AUTH_PASSWORD_HASH, current_pw)):
+        error = t['password_wrong_current']
+    elif len(new_username) < 3:
+        error = t['username_too_short']
+    elif not re.fullmatch(r'[A-Za-z0-9._-]+', new_username):
+        error = t['username_invalid']
+
+    if error:
+        cfg = _load_cfg()
+        return render_template('settings.html', t=t, lang=lang, saved=False,
+                               user_error=error, **_settings_ctx(cfg))
+
+    cfg = _load_cfg()
+    cfg.setdefault('auth', {})['username'] = new_username
+    _save_cfg(cfg)
+    _reload_auth_globals()
+
+    cfg2 = _load_cfg()
+    return render_template('settings.html', t=t, lang=lang, saved=False,
+                           user_saved=True, **_settings_ctx(cfg2))
 
 
 # ── Dashboard ─────────────────────────────────────────────────────────────────
@@ -1123,6 +1191,8 @@ def analytics_data():
     from collections import Counter
     import datetime
 
+    lang = _get_lang()
+    t = TRANSLATIONS[lang]
     entries = _parse_log()
     today = datetime.date.today()
     days_range = [(today - datetime.timedelta(days=i)).isoformat() for i in range(29, -1, -1)]
@@ -1159,7 +1229,7 @@ def analytics_data():
                 pass
         ev = e['event'].lower()
         if 'enter' in ev or 'вход' in ev or 'увійш' in ev:
-            event_types['Entered'] += 1
+            event_types[t['event_entered']] += 1
             if e['date'] and e['time']:
                 try:
                     ts = datetime.datetime.fromisoformat(f"{e['date']}T{e['time']}")
@@ -1167,7 +1237,7 @@ def analytics_data():
                 except Exception:
                     pass
         elif 'left' in ev or 'вийш' in ev or 'покин' in ev:
-            event_types['Left'] += 1
+            event_types[t['event_left']] += 1
             if name in pending_enter and e['date'] and e['time']:
                 try:
                     ts = datetime.datetime.fromisoformat(f"{e['date']}T{e['time']}")
@@ -1262,18 +1332,21 @@ def logs():
 def enroll():
     lang = _get_lang()
     t = TRANSLATIONS[lang]
+    embs, names_arr = load_embeddings('embeddings.npz')
+    existing_names = sorted(set(names_arr.tolist())) if names_arr is not None else []
     if request.method == 'POST':
         raw_name = request.form.get('name', '')
         try:
             name = validate_name(raw_name)
         except ValueError as e:
             return render_template('enroll.html', t=t, lang=lang,
-                                   error=str(e), form_name=raw_name)
+                                   error=str(e), form_name=raw_name,
+                                   existing_names=existing_names)
         duplicate_warning = _duplicate_warning(name, t)
         subprocess.Popen([sys.executable, 'enroll.py', '--name', name])
         return render_template('enroll_started.html', name=name, t=t, lang=lang,
                                duplicate_warning=duplicate_warning)
-    return render_template('enroll.html', t=t, lang=lang)
+    return render_template('enroll.html', t=t, lang=lang, existing_names=existing_names)
 
 
 @app.route('/add_user', methods=['GET', 'POST'])
@@ -1301,7 +1374,7 @@ def add_user():
         subprocess.Popen(cmd)
         return render_template('add_user_started.html', name=name, t=t, lang=lang,
                                duplicate_warning=duplicate_warning, rebuild=rebuild)
-    return render_template('add_user.html', t=t, lang=lang)
+    return redirect(url_for('upload_photos', lang=lang, tab='camera'))
 
 
 # ── Embeddings ────────────────────────────────────────────────────────────────
@@ -1735,13 +1808,17 @@ def upload_photos():
     lang = _get_lang()
     t = TRANSLATIONS[lang]
 
+    embs, names_arr = load_embeddings('embeddings.npz')
+    existing_names = sorted(set(names_arr.tolist())) if names_arr is not None else []
+
     if request.method == 'POST':
         raw_name = request.form.get('name', '')
         try:
             name = validate_name(raw_name)
         except ValueError:
             return render_template('upload_photos.html', t=t, lang=lang,
-                                   error=t['upload_invalid_name'], form_name=raw_name)
+                                   error=t['upload_invalid_name'], form_name=raw_name,
+                                   existing_names=existing_names, active_tab='upload')
 
         base_dir = os.path.dirname(os.path.abspath(__file__))
         dest_dir = os.path.join(base_dir, 'faces', name)
@@ -1777,7 +1854,8 @@ def upload_photos():
 
         if saved == 0:
             return render_template('upload_photos.html', t=t, lang=lang,
-                                   error=t['upload_no_files'], form_name=name)
+                                   error=t['upload_no_files'], form_name=name,
+                                   existing_names=existing_names, active_tab='upload')
 
         # Upload saved files to Cloudinary in background
         from utils.cloud_storage import upload_photo, is_configured as cloud_ok
@@ -1806,11 +1884,12 @@ def upload_photos():
 
         msg = t['upload_success'].format(count=saved, name=name)
         return render_template('upload_photos.html', t=t, lang=lang,
-                               success=msg, rebuild=rebuild)
+                               success=msg, rebuild=rebuild,
+                               existing_names=existing_names, active_tab='upload')
 
-    embs, names_arr = load_embeddings('embeddings.npz')
-    existing_names = sorted(set(names_arr.tolist())) if names_arr is not None else []
-    return render_template('upload_photos.html', t=t, lang=lang, existing_names=existing_names)
+    active_tab = request.args.get('tab', 'upload')
+    return render_template('upload_photos.html', t=t, lang=lang,
+                           existing_names=existing_names, active_tab=active_tab)
 
 
 @app.errorhandler(404)
@@ -1865,9 +1944,6 @@ if __name__ == '__main__':
     key  = os.path.join(base, 'key.pem')
     _autostart_cameras()
     from waitress import serve
-    import socket as _s
-    ip = _s.gethostbyname(_s.gethostname())
-    print(f' * Running on http://0.0.0.0:{args.port}')
-    print(f' * Running on http://{ip}:{args.port}')
-    serve(app, host='0.0.0.0', port=args.port, threads=16,
+    print(f' * Running on http://127.0.0.1:{args.port}')
+    serve(app, host='127.0.0.1', port=args.port, threads=16,
           channel_timeout=120, cleanup_interval=30)

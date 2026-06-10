@@ -109,11 +109,8 @@
             <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
               <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
             </a></li>
-            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
-              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
-            </a></li>
             <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
-              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+              <i class="bi bi-display"></i> {{ t.enroll_title }}
             </a></li>
             <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
               <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
@@ -320,24 +317,13 @@
               </div>
             </a>
 
-            <a class="action-card" href="/add_user?lang={{ lang }}"
-               style="border-color:#c3e6cb;">
-              <div class="ac-icon" style="background:#e6f4ea;">
-                <i class="bi bi-camera-fill text-success"></i>
-              </div>
-              <div>
-                <div class="ac-label">{{ t.add_user_capture }}</div>
-                <div class="ac-sub">{{ t.action_add_sub }}</div>
-              </div>
-            </a>
-
             <a class="action-card" href="/upload_photos?lang={{ lang }}"
                style="border-color:#b8d4f5;">
               <div class="ac-icon" style="background:#e0eeff;">
-                <i class="bi bi-cloud-arrow-up-fill" style="color:#0d6efd;"></i>
+                <i class="bi bi-display-fill" style="color:#4b6cb7;"></i>
               </div>
               <div>
-                <div class="ac-label">{{ t.nav_upload }}</div>
+                <div class="ac-label">{{ t.enroll_title }}</div>
                 <div class="ac-sub">{{ t.action_upload_sub }}</div>
               </div>
             </a>

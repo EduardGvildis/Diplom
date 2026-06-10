@@ -1,7 +1,16 @@
+import os
+
+# Обмежуємо внутрішню багатопотоковість OpenCV/TensorFlow ДО завантаження моделей —
+# інакше кожна бібліотека сама розхоплює всі ядра CPU і конкурує з головним циклом
+# та фоновими задачами ArcFace, через що FPS "пульсує" навіть у статичній сцені.
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+os.environ.setdefault("TF_NUM_INTRAOP_THREADS", "2")
+os.environ.setdefault("TF_NUM_INTEROP_THREADS", "1")
+
 from ultralytics import YOLO
 from deepface import DeepFace
 import cv2
-import os
+cv2.setNumThreads(2)
 import sys
 import time
 import argparse
@@ -250,7 +259,9 @@ if os.path.isdir(FACES_DIR):
 _person_cache: dict = {}
 _person_lock  = threading.Lock()
 _person_exec  = ThreadPoolExecutor(max_workers=2)
-CACHE_LIFE_S  = 1.5   # секунд між повторними запусками ArcFace для тієї ж позиції
+CACHE_LIFE_S  = 0.8   # секунд між повторними запусками ArcFace для тієї ж позиції
+                      # (зменшено: ArcFace тепер рахується вдвічі швидше за рахунок mtcnn + меншого кропу,
+                      #  тож можна оновлювати частіше — підтвердження імені (потрібно 3 з 5 збігів) настає швидше)
 GRID_SIZE     = 90
 
 def _pos_key(cx: int, cy: int) -> tuple:
@@ -267,7 +278,7 @@ def _run_arcface(person_crop: np.ndarray, cx: int, cy: int,
             img_path=person_crop,
             enforce_detection=True,
             model_name=DEEPFACE_MODEL,
-            detector_backend="mtcnn",
+            detector_backend=DEEPFACE_BACKEND,
             align=True,
         )
         if not reps:
@@ -485,7 +496,7 @@ frame_count = 0
 fps = 0.0
 
 YOLO_SCALE   = 0.3    # зменшено для кращого FPS на RTSP
-MAX_CROP_PX  = 320   # максимальна сторона кропу перед mtcnn
+MAX_CROP_PX  = 256   # максимальна сторона кропу перед mtcnn (зменшено для швидкодії)
 
 # ── RTSP буфер: окремий потік щоб завжди мати останній кадр ──────────────────
 _index_src = getattr(cam_args, 'index', None)
@@ -528,7 +539,7 @@ while True:
 
     # ── YOLO на 40% кадру ─────────────────────────────────────────────────────
     yolo_frame = cv2.resize(frame, (int(fw * YOLO_SCALE), int(fh * YOLO_SCALE)))
-    results = model(yolo_frame, verbose=False)
+    results = model(yolo_frame, conf=0.4, verbose=False)
     boxes   = results[0].boxes
 
     boxes_centers = []
@@ -588,7 +599,7 @@ while True:
             bx1, by1, bx2, by2 = x1c, y1c, x2c, min(fh, y1c + head_h)
 
         color = (0, 220, 0) if name != 'Unknown' else (0, 140, 255)
-        label = f"{name}  {conf_percent}%" if name != 'Unknown' else "Unknown"
+        label = name
         cv2.rectangle(frame, (bx1, by1), (bx2, by2), color, 2)
         (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.65, 2)
         cv2.rectangle(frame, (bx1, by1 - th - 8), (bx1 + tw + 4, by1), color, -1)

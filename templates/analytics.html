@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="uk">
   <head>
     <meta charset="utf-8">
@@ -26,11 +26,8 @@
             <li class="nav-item"><a class="nav-link" href="/enroll?lang={{ lang }}">
               <i class="bi bi-person-plus"></i> {{ t.nav_enroll }}
             </a></li>
-            <li class="nav-item"><a class="nav-link" href="/add_user?lang={{ lang }}">
-              <i class="bi bi-camera"></i> {{ t.nav_add_user }}
-            </a></li>
             <li class="nav-item"><a class="nav-link" href="/upload_photos?lang={{ lang }}">
-              <i class="bi bi-cloud-upload"></i> {{ t.nav_upload }}
+              <i class="bi bi-display"></i> {{ t.enroll_title }}
             </a></li>
             <li class="nav-item"><a class="nav-link" href="/logs?lang={{ lang }}">
               <i class="bi bi-journal-text"></i> {{ t.nav_logs }}
@@ -40,6 +37,9 @@
             </a></li>
             <li class="nav-item"><a class="nav-link" href="/settings?lang={{ lang }}">
               <i class="bi bi-gear"></i> {{ t.nav_settings }}
+            </a></li>
+            <li class="nav-item"><a class="nav-link fw-semibold text-primary" href="/monitor?lang={{ lang }}">
+              <i class="bi bi-grid-3x3-gap-fill"></i> Monitor
             </a></li>
           </ul>
           <div class="d-flex align-items-center gap-2">
@@ -198,6 +198,7 @@
         avg_dur_empty:    "{{ t.avg_dur_empty }}",
         avg_dur_col_name: "{{ t.avg_dur_col_name }}",
         avg_dur_col_visit:"{{ t.avg_dur_col_visit }}",
+        chart_label_identifications: "{{ t.chart_label_identifications }}",
       };
     </script>
     <script>
@@ -218,9 +219,12 @@
       Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
       Chart.defaults.color = '#6c757d';
 
-      fetch('/analytics/data')
+      fetch('/analytics/data?lang={{ lang }}')
         .then(r => r.json())
         .then(d => {
+          const I18N = window._i18n || {};
+          const labelIdentifications = I18N.chart_label_identifications || 'Identifications';
+
           // Summary cards
           document.getElementById('statTotal').textContent    = d.total ?? '—';
           document.getElementById('statPersons').textContent  = d.unique_persons ?? '—';
@@ -241,7 +245,7 @@
             data: {
               labels: dayLabels,
               datasets: [{
-                label: 'Events',
+                label: labelIdentifications,
                 data: dayVals,
                 borderColor: '#4b6cb7',
                 backgroundColor: 'rgba(75,108,183,0.12)',
@@ -292,7 +296,7 @@
             data: {
               labels: personLabels,
               datasets: [{
-                label: 'Events',
+                label: labelIdentifications,
                 data: personVals,
                 backgroundColor: personLabels.map((_, i) => colorAlpha(i, 0.75)),
                 borderColor: personLabels.map((_, i) => color(i)),
@@ -319,7 +323,7 @@
             data: {
               labels: hourLabels,
               datasets: [{
-                label: 'Events',
+                label: labelIdentifications,
                 data: hourVals,
                 backgroundColor: hourVals.map(v => {
                   const ratio = v / maxHour;
@@ -344,7 +348,6 @@
           const avgEl   = document.getElementById('avgDurTable');
           const avgData = d.avg_duration || {};
           const avgNames = Object.keys(avgData);
-          const I18N = window._i18n || {};
           if (avgNames.length === 0) {
             avgEl.innerHTML = `<span class="text-muted">${I18N.avg_dur_empty}</span>`;
           } else {
